@@ -1,0 +1,30 @@
+# dependencies / builds
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+
+# runtime data
+backend/uploads/
+backend/.cache/
+*.log
+
+# internal working notes and documents (not part of the product)
+HACKATHON_PLAN.md
+NEXT_SESSION_HANDOFF.md
+
+# tooling
+.vercel/
+.DS_Store
+Thumbs.db
+BUSINESS_PLAN.md
+NIZOM_JXU_2026.txt

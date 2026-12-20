@@ -1,0 +1,13 @@
+Copyright (c) 2026 "Bitrix" jamoasi — Otabek, Doniyor Musayev, Abdurahmon Ikromov.
+All rights reserved. Barcha huquqlar himoyalangan.
+
+This repository is published for review by the "Jamoat xavfsizligi – 2026" hackathon
+commission. No licence is granted to copy, modify, distribute or use the source code,
+in whole or in part, without the prior written permission of the copyright holders.
+
+Ushbu repozitoriy "Jamoat xavfsizligi – 2026" xakatoni komissiyasi tomonidan ko'rib
+chiqilishi uchun ochiq joylashtirilgan. Mualliflarning yozma ruxsatisiz manba kodini
+to'liq yoki qisman nusxalash, o'zgartirish, tarqatish yoki foydalanish taqiqlanadi.
+
+Third-party components keep their own licences (see package.json files). The Noto Serif
+fonts in backend/assets/fonts are licensed under the SIL Open Font License 1.1 (OFL.txt).

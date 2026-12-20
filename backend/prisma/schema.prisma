@@ -1,0 +1,232 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+
+enum LessonStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+  DELETED
+}
+enum MediaType {
+  VOICE
+  AUDIO
+  VIDEO
+  VIDEO_NOTE
+  IMAGE
+  PDF
+  URL
+}
+enum AdminRole {
+  ADMIN
+  SUPER_ADMIN
+}
+enum TransactionType {
+  TOP_UP
+  PLAN_PURCHASE
+  REFERRAL
+  BONUS
+  ADJUSTMENT
+}
+
+model User {
+  id String @id @default(cuid())
+  telegramId BigInt? @unique
+  telegramUsername String?
+  phone String? @unique
+  email String? @unique
+  fullName String?
+  isActive Boolean @default(true)
+  language String @default("uz")
+  defaultScript String @default("lat")
+  autoSave Boolean @default(true)
+  toneDetection Boolean @default(false)
+  subtitleSettings Json?
+  position String?
+  unit String?
+  extraFeatures String[] @default([])
+  referralCode String @unique @default(cuid())
+  referredById String?
+  balance Decimal @default(0) @db.Decimal(14,2)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  referredBy User? @relation("Referral", fields: [referredById], references: [id])
+  referrals User[] @relation("Referral")
+  subscriptions Subscription[]
+  lessons Lesson[]
+  usage UsageTracking[]
+  transactions Transaction[]
+  refreshTokens RefreshToken[]
+  tasks Task[]
+  @@index([telegramId])
+}
+
+model Admin {
+  id String @id @default(cuid())
+  email String @unique
+  name String
+  role AdminRole @default(ADMIN)
+  passwordHash String?
+  permissions String[] @default([])
+  isActive Boolean @default(true)
+  lastLoginAt DateTime?
+  createdAt DateTime @default(now())
+  logs ActivityLog[]
+}
+
+model Plan {
+  id String @id @default(cuid())
+  slug String @unique
+  name String
+  description String?
+  i18n Json?
+  price Decimal @default(0) @db.Decimal(14,2)
+  yearlyPrice Decimal? @db.Decimal(14,2)
+  durationDays Int @default(30)
+  mediaMinutesLimit Int @default(0)
+  youtubeLinksLimit Int @default(0)
+  conversationsLimit Int @default(0)
+  documentsLimit Int @default(0)
+  features String[] @default([])
+  hasWatermark Boolean @default(true)
+  aiModel String @default("gemini-2.5-flash")
+  isActive Boolean @default(true)
+  isPublic Boolean @default(true)
+  sortOrder Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  subscriptions Subscription[]
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+model Task {
+  id String @id @default(cuid())
+  userId String
+  lessonId String?
+  title String
+  owner String?
+  dueText String?
+  dueDate DateTime?
+  status TaskStatus @default(OPEN)
+  remindedAt DateTime?
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, status])
+  @@index([dueDate])
+}
+
+model Subscription {
+  id String @id @default(cuid())
+  userId String
+  planId String
+  startsAt DateTime @default(now())
+  expiresAt DateTime?
+  extraMediaMinutes Int @default(0)
+  extraYoutubeLinks Int @default(0)
+  extraConversations Int @default(0)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id])
+  @@index([userId, expiresAt])
+}
+
+model UsageTracking {
+  id String @id @default(cuid())
+  userId String
+  period String
+  mediaMinutes Int @default(0)
+  youtubeLinks Int @default(0)
+  conversations Int @default(0)
+  documents Int @default(0)
+  summaryTokens Int @default(0)
+  translationTokens Int @default(0)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, period])
+}
+
+model Lesson {
+  id String @id @default(cuid())
+  userId String
+  title String
+  status LessonStatus @default(PROCESSING)
+  mediaType MediaType
+  mediaUrl String?
+  mediaFileId String?
+  mediaSize Int?
+  sourceUrl String?
+  rawTranscript String?
+  analysis Json?
+  difficulty String?
+  tags String[] @default([])
+  durationSeconds Int?
+  qualityRating Int?
+  modelVersion String?
+  promptVersion String?
+  errorMessage String?
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model Transaction {
+  id String @id @default(cuid())
+  userId String
+  amount Decimal @db.Decimal(14,2)
+  type TransactionType
+  note String?
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+model RefreshToken {
+  id String @id @default(cuid())
+  userId String
+  tokenHash String @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+model ReferralReward {
+  id String @id @default(cuid())
+  referrerId String
+  inviteeId String
+  amount Decimal @db.Decimal(14,2)
+  createdAt DateTime @default(now())
+  @@unique([referrerId, inviteeId])
+}
+model ActivityLog {
+  id String @id @default(cuid())
+  adminId String?
+  action String
+  entity String
+  entityId String?
+  details Json?
+  ip String?
+  createdAt DateTime @default(now())
+  admin Admin? @relation(fields: [adminId], references: [id])
+  @@index([createdAt])
+}
+model SystemSettings {
+  id Int @id @default(1)
+  maintenanceMode Boolean @default(false)
+  registrationEnabled Boolean @default(true)
+  botEnabled Boolean @default(true)
+  defaultPlanSlug String @default("FREE")
+  referralBonusAmount Decimal @default(5000) @db.Decimal(14,2)
+  maxFileSizeMB Int @default(200)
+  mediaRetentionMonths Int @default(6)
+  toggles Json?
+  updatedAt DateTime @updatedAt
+}
