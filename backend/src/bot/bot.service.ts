@@ -16,13 +16,23 @@ import { DOCUMENT_TEMPLATES, DocSection, RenderedDoc } from '../ai/document-temp
 import { DOC_TYPES, DocType, Lang, LANG_NAMES, LANGS, normalizeLang } from '../common/catalog';
 import { allLabels, t } from './i18n';
 
-type BotSession = { chatLessonId?: string; awaiting?: 'feedback' | 'profile' };
+type BotSession = {
+  chatLessonId?: string;
+  awaiting?: 'feedback' | 'profile_position' | 'profile_unit';
+  /** Bot prompt being edited in place during the 2-step profile form. */
+  profileMsgId?: number;
+  /** Transient messages (menu taps, hints, menu screens) removed on the user's next message — keeps the chat short. */
+  trash?: number[];
+};
 type BotContext = Context & { session: BotSession; state: { user: User; lang: Lang } };
 const PROGRESS_FRAMES = ['▰▱▱▱▱', '▰▰▱▱▱', '▰▰▰▱▱', '▰▰▰▰▱', '▰▰▰▰▰', '▱▰▰▰▰', '▱▱▰▰▰', '▱▱▱▰▰', '▱▱▱▱▰', '▱▱▱▱▱'];
 
 type DeliveryInfo = { chatId: number; loadingMsgId?: number; interval?: NodeJS.Timeout };
 
 const MAX_TG_FILE = 20 * 1024 * 1024;
+const MENU_KEYS = ['btn.new', 'btn.tasks', 'btn.history', 'btn.cabinet', 'btn.profile', 'btn.language', 'btn.help', 'btn.feedback'];
+const MENU_LABELS = new Set(MENU_KEYS.flatMap(k => allLabels(k)));
+const PREVIEW_CHARS = 500;
 const FLAGS: Record<Lang, string> = { uz: '🇺🇿', en: '🇬🇧', ru: '🇷🇺' };
 const FEATURE_NAMES: Record<string, Record<Lang, string>> = {
   tasks: { uz: 'Topshiriqlar nazorati', en: 'Task tracking', ru: 'Контроль поручений' },
@@ -62,6 +72,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     this.bot = new Telegraf<BotContext>(token);
     this.bot.use(session<BotSession, BotContext>({ defaultSession: () => ({}) }));
     this.bot.use((ctx, next) => this.identify(ctx, next));
+    this.bot.use((ctx, next) => this.housekeeping(ctx, next));
     this.registerHandlers(this.bot);
     this.bot.catch((err, ctx) => {
       this.logger.error(`Bot error: ${err instanceof Error ? err.message : err}`);
@@ -151,6 +162,53 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     return next();
   }
 
+  /**
+   * On every new user message: delete the previous transient messages, and leave any pending input mode
+   * (profile form, feedback, Q&A) when the user taps a menu button, sends a command or a file — so a later
+   * message is never mistaken for an answer to an old prompt.
+   */
+  private async housekeeping(ctx: BotContext, next: () => Promise<void>) {
+    const msg = ctx.message as { message_id: number; text?: string } | undefined;
+    if (!msg || !ctx.chat) return next();
+    const chatId = ctx.chat.id;
+    const old = ctx.session.trash ?? [];
+    ctx.session.trash = [];
+    if (old.length) void Promise.allSettled(old.map(id => ctx.telegram.deleteMessage(chatId, id)));
+    const text = msg.text ?? '';
+    const isMenu = MENU_LABELS.has(text);
+    const isCommand = text.startsWith('/');
+    const isMedia = !('text' in (ctx.message as object));
+    if (isMenu || isCommand || isMedia) {
+      if (ctx.session.awaiting?.startsWith('profile') && ctx.session.profileMsgId) void ctx.telegram.deleteMessage(chatId, ctx.session.profileMsgId).catch(() => {});
+      ctx.session.awaiting = undefined;
+      ctx.session.profileMsgId = undefined;
+      ctx.session.chatLessonId = undefined;
+    }
+    if (isMenu || isCommand) ctx.session.trash.push(msg.message_id);
+    return next();
+  }
+
+  /** Sends a transient reply (deleted on the user's next message). */
+  private async eph(ctx: any, text: string, extra: object = {}) {
+    const m = await ctx.reply(text, extra);
+    (ctx.session.trash ??= []).push(m.message_id);
+    return m;
+  }
+
+  /** Edits the current card in place; falls back to a new message when editing is impossible. */
+  private async showView(ctx: any, text: string, keyboard: ReturnType<typeof Markup.inlineKeyboard>) {
+    try {
+      await ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard });
+    } catch (err) {
+      if (String((err as Error)?.message).includes('not modified')) return ctx.editMessageReplyMarkup(keyboard.reply_markup).catch(() => {});
+      return ctx.reply(text, { parse_mode: 'HTML', ...keyboard });
+    }
+  }
+
+  private backTo(lang: Lang, lessonId: string) {
+    return Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'a.back'), `view:${lessonId}`)]]);
+  }
+
   // ------------------------------------------------------------------ keyboards
   private menu(lang: Lang) {
     return Markup.keyboard([
@@ -178,9 +236,8 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     const rows = [
       [Markup.button.callback(t(lang, 'a.docs'), `docs:${id}`)],
       [Markup.button.callback(t(lang, 'a.summary'), `summary:${id}`), Markup.button.callback(t(lang, 'a.tasks'), `actions:${id}`)],
-      [Markup.button.callback(t(lang, 'a.chat'), `chat:${id}`), Markup.button.callback(t(lang, 'a.translate'), `trm:${id}`)],
-      [Markup.button.callback(t(lang, 'a.docx'), `export:DOCX:${id}`), Markup.button.callback(t(lang, 'a.pdf'), `export:PDF:${id}`)],
       [Markup.button.callback(t(lang, 'a.copy'), `copy:${id}`), Markup.button.callback(t(lang, 'a.script'), `script:${id}`)],
+      [Markup.button.callback(t(lang, 'a.chat'), `chat:${id}`), Markup.button.callback(t(lang, 'a.translate'), `trm:${id}`)],
       [Markup.button.callback(t(lang, 'a.back'), `view:${id}`)],
     ];
     return Markup.inlineKeyboard(rows);
@@ -214,29 +271,25 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   // ------------------------------------------------------------------ handlers
   private registerHandlers(bot: Telegraf<BotContext>) {
     bot.start(ctx => this.welcome(ctx));
-    bot.help(ctx => ctx.reply(t(ctx.state.lang, 'help'), { parse_mode: 'HTML' }));
+    bot.help(ctx => this.eph(ctx, t(ctx.state.lang, 'help'), { parse_mode: 'HTML' }));
     bot.command(['tasks', 'topshiriqlar'], ctx => this.showTasks(ctx));
     bot.command('history', ctx => this.renderHistory(ctx, 1, false));
     bot.command(['cabinet', 'stats'], ctx => this.cabinet(ctx));
     bot.command('profile', ctx => this.profile(ctx));
-    bot.command('language', ctx => ctx.reply(t(ctx.state.lang, 'lang.choose'), this.langKeyboard()));
+    bot.command('language', ctx => this.eph(ctx, t(ctx.state.lang, 'lang.choose'), this.langKeyboard()));
     bot.command('referral', ctx => this.referral(ctx));
-    bot.command('cancel', ctx => {
-      ctx.session.chatLessonId = undefined;
-      ctx.session.awaiting = undefined;
-      return ctx.reply(t(ctx.state.lang, 'cancelled'), this.menu(ctx.state.lang));
-    });
+    bot.command('cancel', ctx => this.eph(ctx, t(ctx.state.lang, 'cancelled'), this.menu(ctx.state.lang)));
 
-    bot.hears(allLabels('btn.new'), ctx => ctx.reply(t(ctx.state.lang, 'send.prompt')));
+    bot.hears(allLabels('btn.new'), ctx => this.eph(ctx, t(ctx.state.lang, 'send.prompt')));
     bot.hears(allLabels('btn.tasks'), ctx => this.showTasks(ctx));
     bot.hears(allLabels('btn.history'), ctx => this.renderHistory(ctx, 1, false));
     bot.hears(allLabels('btn.cabinet'), ctx => this.cabinet(ctx));
     bot.hears(allLabels('btn.profile'), ctx => this.profile(ctx));
-    bot.hears(allLabels('btn.language'), ctx => ctx.reply(t(ctx.state.lang, 'lang.choose'), this.langKeyboard()));
-    bot.hears(allLabels('btn.help'), ctx => ctx.reply(t(ctx.state.lang, 'help'), { parse_mode: 'HTML' }));
+    bot.hears(allLabels('btn.language'), ctx => this.eph(ctx, t(ctx.state.lang, 'lang.choose'), this.langKeyboard()));
+    bot.hears(allLabels('btn.help'), ctx => this.eph(ctx, t(ctx.state.lang, 'help'), { parse_mode: 'HTML' }));
     bot.hears(allLabels('btn.feedback'), ctx => {
       ctx.session.awaiting = 'feedback';
-      return ctx.reply(t(ctx.state.lang, 'feedback.prompt'));
+      return this.eph(ctx, t(ctx.state.lang, 'feedback.prompt'));
     });
 
     bot.on('contact', async ctx => {
@@ -266,19 +319,19 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     if (ctx.session.awaiting === 'feedback') {
       ctx.session.awaiting = undefined;
       await this.prisma.activityLog.create({ data: { action: 'USER_FEEDBACK', entity: 'USER', entityId: user.id, details: { telegramId: String(ctx.from.id), text: text.slice(0, 2000) } } }).catch(() => null);
-      return ctx.reply(t(lang, 'feedback.thanks'), this.menu(lang));
+      return this.eph(ctx, t(lang, 'feedback.thanks'), this.menu(lang));
     }
 
-    if (ctx.session.awaiting === 'profile') {
-      ctx.session.awaiting = undefined;
-      const [position, unit] = text.split(';').map((s: string) => s.trim().slice(0, 120));
-      await this.prisma.user.update({ where: { id: user.id }, data: { position: position || null, unit: unit || null } });
-      return ctx.reply(t(lang, 'profile.saved'), this.menu(lang));
+    if (ctx.session.awaiting === 'profile_position' || ctx.session.awaiting === 'profile_unit') {
+      const field = ctx.session.awaiting === 'profile_position' ? 'position' : 'unit';
+      await this.prisma.user.update({ where: { id: user.id }, data: { [field]: text.trim().slice(0, 120) || null } });
+      await ctx.deleteMessage().catch(() => {}); // the answer is shown inside the profile card instead
+      return this.profileStep(ctx, field === 'position' ? 2 : 3);
     }
 
     if (ctx.session.chatLessonId) return this.answerQuestion(ctx, ctx.session.chatLessonId, text);
 
-    if (text.trim().length < 40) return ctx.reply(t(lang, 'text.short'));
+    if (text.trim().length < 40) return this.eph(ctx, t(lang, 'text.short'));
 
     // Typed or pasted text becomes a material just like a recording.
     let progress: Awaited<ReturnType<BotService['startProgress']>> | undefined;
@@ -376,8 +429,17 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
           const next = normalizeLang(parts[1]);
           await this.prisma.user.update({ where: { id: user.id }, data: { language: next } });
           if (ctx.chat) await ctx.telegram.setMyCommands(this.commands(next), { scope: { type: 'chat', chat_id: ctx.chat.id } }).catch(() => {});
-          return ctx.reply(t(next, 'lang.set'), this.menu(next));
+          await ctx.deleteMessage().catch(() => {});
+          ctx.state.lang = next;
+          return this.eph(ctx, t(next, 'lang.set'), this.menu(next));
         }
+        case 'chatoff':
+          ctx.session.chatLessonId = undefined;
+          return ctx.deleteMessage().catch(() => {});
+        case 'prof':
+          if (parts[1] === 'edit') return this.profileStep(ctx, 1, true);
+          if (parts[1] === 'skip') return this.profileStep(ctx, ctx.session.awaiting === 'profile_position' ? 2 : 3, true);
+          return this.profileStep(ctx, 3, true); // cancel
         case 'close':
           return ctx.deleteMessage().catch(() => {});
         case 'cmd':
@@ -402,7 +464,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
 
       switch (action) {
         case 'view':
-          return ctx.editMessageReplyMarkup(this.resultActions(lang, lessonId).reply_markup).catch(() => ctx.reply('👇', this.resultActions(lang, lessonId)));
+          return this.showView(ctx, this.mainCard(lesson, lang), this.resultActions(lang, lessonId));
         case 'more':
           return ctx.editMessageReplyMarkup(this.resultActions(lang, lessonId, undefined, true).reply_markup).catch(() => ctx.reply('👇', this.resultActions(lang, lessonId, undefined, true)));
         case 'docs':
@@ -422,32 +484,33 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
         case 'summary': {
           const points = (a.keyPoints ?? []).map((x: string) => `• ${this.esc(x)}`).join('\n');
           const body = [a.executiveSummary ? this.esc(a.executiveSummary) : '', points].filter(Boolean).join('\n\n');
-          return ctx.reply(body ? `${t(lang, 'summary.title')}\n\n${body}` : t(lang, 'summary.none'), { parse_mode: 'HTML' });
+          return this.showView(ctx, body ? `${t(lang, 'summary.title')}\n\n${body}`.slice(0, 4000) : t(lang, 'summary.none'), this.backTo(lang, lessonId));
         }
         case 'actions': {
           const items: string[] = a.actionItems ?? [];
-          return ctx.reply(items.length ? `${t(lang, 'result.actions')}\n\n${items.map(x => `▫️ ${this.esc(x)}`).join('\n')}` : t(lang, 'actions.none'), { parse_mode: 'HTML' });
+          return this.showView(ctx, items.length ? `${t(lang, 'result.actions')}\n\n${items.map(x => `▫️ ${this.esc(x)}`).join('\n')}`.slice(0, 4000) : t(lang, 'actions.none'), this.backTo(lang, lessonId));
         }
         case 'copy':
-          return ctx.reply(`<pre>${this.esc(transcript.slice(0, 3800) || '—')}</pre>${transcript.length > 3800 ? `\n${t(lang, 'result.cut')}` : ''}`, { parse_mode: 'HTML' });
-        case 'script': {
-          const converted = this.transliterate(transcript);
-          return ctx.reply(converted.slice(0, 4000) || '—');
-        }
+          return this.showView(ctx, `${t(lang, 'result.text')}\n<pre>${this.esc(transcript.slice(0, 3700) || '—')}</pre>${transcript.length > 3700 ? `\n${t(lang, 'result.cut')}` : ''}`, this.backTo(lang, lessonId));
+        case 'script':
+          return this.showView(ctx, this.esc(this.transliterate(transcript).slice(0, 3900)) || '—', this.backTo(lang, lessonId));
         case 'chat':
           await this.plans.assertCapability(user.id, 'chat');
           ctx.session.chatLessonId = lessonId;
-          return ctx.reply(t(lang, 'chat.on'), { parse_mode: 'HTML' });
+          return this.eph(ctx, t(lang, 'chat.on'), { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'chat.exit'), 'chatoff')]]) });
         case 'trm':
-          // A lone emoji renders as a tiny "big emoji" bubble that squeezes the buttons to «…» — send real text, one button per row.
-          return ctx.reply(t(lang, 'translate.choose'), Markup.inlineKeyboard(LANGS.map(l => [Markup.button.callback(`${FLAGS[l]} ${LANG_NAMES[l]}`, `tr:${l}:${lessonId}`)])));
+          return this.showView(
+            ctx,
+            t(lang, 'translate.choose'),
+            Markup.inlineKeyboard([...LANGS.map(l => [Markup.button.callback(`${FLAGS[l]} ${LANG_NAMES[l]}`, `tr:${l}:${lessonId}`)]), [Markup.button.callback(t(lang, 'a.back'), `view:${lessonId}`)]]),
+          );
         case 'tr': {
           await this.plans.assertCapability(user.id, 'translate');
           const target = LANG_NAMES[normalizeLang(parts[1])];
           const plan = await this.plans.effectivePlan(user.id);
           const progress = await this.startProgress(ctx, t(lang, 'translate.progress', { lang: target }));
           const translated = await this.ai.translate(transcript, target, plan.aiModel).finally(() => progress.stop());
-          return ctx.reply(`🌍 <b>${target}</b>\n\n${this.esc(translated.slice(0, 3900))}`, { parse_mode: 'HTML' });
+          return this.showView(ctx, `🌍 <b>${target}</b>\n\n${this.esc(translated.slice(0, 3800))}`, this.backTo(lang, lessonId));
         }
       }
     } catch (err) {
@@ -508,7 +571,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
       const a = (lesson.analysis ?? {}) as any;
       const answer = await this.ai.chat(a.transcript || lesson.rawTranscript || '', question, lang, plan.aiModel);
       await progress.stop();
-      return ctx.reply(`${t(lang, 'chat.answer')}\n\n${this.esc(answer.slice(0, 3800))}`, { parse_mode: 'HTML' });
+      return ctx.reply(`${t(lang, 'chat.answer')}\n\n${this.esc(answer.slice(0, 3800))}`, { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'chat.exit'), 'chatoff')]]) });
     } catch (err) {
       await progress?.stop();
       return this.replyError(ctx, err);
@@ -519,7 +582,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   private async showTasks(ctx: any, edit = false) {
     const { user, lang } = ctx.state as { user: User; lang: Lang };
     const list = await this.tasks.listOpen(user.id);
-    if (!list.length) return edit ? ctx.editMessageText(t(lang, 'tasks.empty')).catch(() => ctx.reply(t(lang, 'tasks.empty'))) : ctx.reply(t(lang, 'tasks.empty'));
+    if (!list.length) return edit ? ctx.editMessageText(t(lang, 'tasks.empty')).catch(() => this.eph(ctx, t(lang, 'tasks.empty'))) : this.eph(ctx, t(lang, 'tasks.empty'));
     const now = Date.now();
     const lines = [t(lang, 'tasks.title', { n: list.length }), ''];
     list.forEach((task, i) => {
@@ -534,7 +597,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     for (let i = 0; i < buttons.length; i += 3) rows.push(buttons.slice(i, i + 3));
     const text = lines.join('\n').slice(0, 4000);
     const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) };
-    return edit ? ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra)) : ctx.reply(text, extra);
+    return edit ? ctx.editMessageText(text, extra).catch(() => this.eph(ctx, text, extra)) : this.eph(ctx, text, extra);
   }
 
   private async cabinet(ctx: any) {
@@ -543,7 +606,8 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     const invites = await this.prisma.user.count({ where: { referredById: user.id } });
     const i18n = (d.plan.i18n ?? {}) as Record<string, { name?: string }>;
     const docsLimit = d.usage.documents[1] <= 0 ? t(lang, 'unlimited') : d.usage.documents[1];
-    return ctx.reply(
+    return this.eph(
+      ctx,
       t(lang, 'cabinet', {
         name: this.esc(user.fullName || user.telegramUsername || '—'),
         plan: this.esc(i18n[lang]?.name || d.plan.name),
@@ -560,10 +624,43 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  private profileCard(user: User, lang: Lang, saved = false) {
+    const text = (saved ? `${t(lang, 'profile.saved')}\n\n` : '') + t(lang, 'profile.card', { name: this.esc(user.fullName || t(lang, 'none')), position: this.esc(user.position || t(lang, 'none')), unit: this.esc(user.unit || t(lang, 'none')) });
+    const label = user.position || user.unit ? t(lang, 'profile.edit') : t(lang, 'profile.fill');
+    return { text, keyboard: Markup.inlineKeyboard([[Markup.button.callback(label, 'prof:edit')]]) };
+  }
+
   private async profile(ctx: any) {
     const { user, lang } = ctx.state as { user: User; lang: Lang };
-    ctx.session.awaiting = 'profile';
-    return ctx.reply(t(lang, 'profile.show', { name: this.esc(user.fullName || t(lang, 'none')), position: this.esc(user.position || t(lang, 'none')), unit: this.esc(user.unit || t(lang, 'none')) }), { parse_mode: 'HTML' });
+    const card = this.profileCard(user, lang);
+    return this.eph(ctx, card.text, { parse_mode: 'HTML', ...card.keyboard });
+  }
+
+  /**
+   * Two-step profile form edited inside one message: 1 = who you are, 2 = where you study/work, 3 = done (card).
+   * `fromButton` edits the message the button belongs to; otherwise the stored prompt message is edited.
+   */
+  private async profileStep(ctx: any, step: 1 | 2 | 3, fromButton = false) {
+    const lang: Lang = ctx.state.lang;
+    const msgId: number | undefined = fromButton ? ctx.callbackQuery?.message?.message_id : ctx.session.profileMsgId;
+    const edit = (text: string, keyboard: ReturnType<typeof Markup.inlineKeyboard>) =>
+      msgId
+        ? ctx.telegram.editMessageText(ctx.chat.id, msgId, undefined, text, { parse_mode: 'HTML', ...keyboard }).catch(() => this.eph(ctx, text, { parse_mode: 'HTML', ...keyboard }))
+        : this.eph(ctx, text, { parse_mode: 'HTML', ...keyboard });
+    if (step === 3) {
+      ctx.session.awaiting = undefined;
+      ctx.session.profileMsgId = undefined;
+      if (msgId) (ctx.session.trash ??= []).push(msgId); // the finished card is transient again
+      const user = await this.prisma.user.findUniqueOrThrow({ where: { id: ctx.state.user.id } });
+      const card = this.profileCard(user, lang, true);
+      return edit(card.text, card.keyboard);
+    }
+    ctx.session.awaiting = step === 1 ? 'profile_position' : 'profile_unit';
+    ctx.session.profileMsgId = msgId;
+    // Keep the form message alive while the user types answers (housekeeping would delete transient messages).
+    if (msgId) ctx.session.trash = (ctx.session.trash ?? []).filter((id: number) => id !== msgId);
+    const nav = Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'profile.skip'), 'prof:skip'), Markup.button.callback(t(lang, 'profile.cancel'), 'prof:cancel')]]);
+    return edit(t(lang, step === 1 ? 'profile.ask_position' : 'profile.ask_unit'), nav);
   }
 
   private async referral(ctx: any) {
@@ -583,7 +680,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   private async renderHistory(ctx: any, page: number, edit: boolean) {
     const { user, lang } = ctx.state as { user: User; lang: Lang };
     const items = (await this.lessons.list(user.id)).items.filter(i => i.status === 'COMPLETED');
-    if (!items.length) return ctx.reply(t(lang, 'history.empty'));
+    if (!items.length) return this.eph(ctx, t(lang, 'history.empty'));
     const size = 5;
     const pages = Math.ceil(items.length / size);
     const current = Math.min(Math.max(1, page), pages);
@@ -598,7 +695,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     rows.push([Markup.button.callback(t(lang, 'a.close'), 'close')]);
     const text = t(lang, 'history.title', { total: items.length, page: current, pages });
     const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) };
-    return edit ? ctx.editMessageText(text, extra).catch(() => ctx.reply(text, extra)) : ctx.reply(text, extra);
+    return edit ? ctx.editMessageText(text, extra).catch(() => this.eph(ctx, text, extra)) : this.eph(ctx, text, extra);
   }
 
   private async renderHistoryItem(ctx: any, lessonId: string, page: number) {
@@ -635,25 +732,25 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
       await this.bot.telegram.sendMessage(chatId, t(lang, 'result.empty'), { parse_mode: 'HTML' });
       return;
     }
+    await this.bot.telegram.sendMessage(chatId, this.mainCard(lesson, lang), { parse_mode: 'HTML', ...this.resultActions(lang, lessonId) });
+  }
+
+  /** Compact material card: summary, action items and a short text preview; the full text is one tap away («📝 To‘liq matn»). */
+  private mainCard(lesson: { analysis: unknown; rawTranscript: string | null }, lang: Lang) {
+    const a = (lesson.analysis ?? {}) as any;
+    const transcript = String(a.transcript || lesson.rawTranscript || '').trim();
     const translation = String(a.translation || '').trim();
-    const detected = normalizeLang(a.detectedLanguage);
-    const showTranslation = translation && a.detectedLanguage && detected !== lang;
-
+    const foreign = translation && a.detectedLanguage && normalizeLang(a.detectedLanguage) !== lang;
+    const source = foreign ? translation : transcript;
+    const preview = source.length > PREVIEW_CHARS ? `${source.slice(0, PREVIEW_CHARS).replace(/\s+\S*$/, '')}…` : source;
     const sections: string[] = [];
-    if (showTranslation && a.languageName) sections.push(`🌍 ${t(lang, 'result.lang')}: ${this.esc(a.languageName)}`);
-    sections.push(`${t(lang, 'result.text')}\n${this.esc(transcript)}`);
-    if (showTranslation) sections.push(`${t(lang, 'result.translation')}\n${this.esc(translation)}`);
-    if (a.executiveSummary) sections.push(`${t(lang, 'result.summary')}\n${this.esc(a.executiveSummary)}`);
+    if (foreign && a.languageName) sections.push(`🌍 ${t(lang, 'result.lang')}: ${this.esc(a.languageName)} → ${t(lang, 'result.translated')}`);
+    if (a.executiveSummary) sections.push(`${t(lang, 'result.summary')}\n${this.esc(String(a.executiveSummary).slice(0, 900))}`);
     const actions: string[] = a.actionItems ?? [];
-    if (actions.length) sections.push(`${t(lang, 'result.actions')}\n${actions.map(x => `▫️ ${this.esc(x)}`).join('\n')}`);
+    if (actions.length) sections.push(`${t(lang, 'result.actions')}\n${actions.slice(0, 5).map(x => `▫️ ${this.esc(x)}`).join('\n')}${actions.length > 5 ? `\n<i>+${actions.length - 5}</i>` : ''}`);
+    sections.push(`${t(lang, 'result.text')}\n<i>${this.esc(preview)}</i>`);
     sections.push(t(lang, 'result.next'));
-
-    let text = sections.join('\n\n');
-    if (text.length > 4000) {
-      const summary = a.executiveSummary ? `\n\n${t(lang, 'result.summary')}\n${this.esc(String(a.executiveSummary).slice(0, 800))}` : '';
-      text = `${t(lang, 'result.text')}\n${this.esc(transcript.slice(0, 2200))}…${summary}\n\n${t(lang, 'result.cut')}\n\n${t(lang, 'result.next')}`;
-    }
-    await this.bot.telegram.sendMessage(chatId, text, { parse_mode: 'HTML', ...this.resultActions(lang, lessonId) });
+    return sections.join('\n\n').slice(0, 4000);
   }
 
   private async deliverFailure(lessonId: string) {

@@ -319,8 +319,10 @@ ${fence(transcript)}`;
 
   async chat(context: string, question: string, language: string, overrideModel?: string) {
     return this.text(
-      `Answer the officer's question using only the document in <source>, in ${LANG_FULL[normalizeLang(language)]}. ` +
-        `If the answer is not in the document, say so plainly.\n${fence(context)}\nQuestion: ${question}`,
+      `You are a helpful assistant. Answer the user's question about the material in <source>, in ${LANG_FULL[normalizeLang(language)]}. ` +
+        `Base the answer on the material. When the answer is not stated directly, reason from the content and give your best informed answer ` +
+        `(for example the subject, topic or context it most likely belongs to), briefly saying it is your inference. ` +
+        `Only if the material gives no basis at all, say so in one sentence. Be concise.\n${fence(context)}\nQuestion: ${question}`,
       overrideModel,
     );
   }
