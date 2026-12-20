@@ -19,6 +19,8 @@ import { allLabels, t } from './i18n';
 type BotSession = {
   chatLessonId?: string;
   awaiting?: 'feedback' | 'profile_position' | 'profile_unit';
+  /** Last "not applicable / failed" notice of document generation: replaced by the next attempt, never piles up. */
+  docNotice?: number;
   /** Bot prompt being edited in place during the 2-step profile form. */
   profileMsgId?: number;
   /** Transient messages (menu taps, hints, menu screens) removed on the user's next message — keeps the chat short. */
@@ -48,6 +50,8 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BotService.name);
   private bot?: Telegraf<BotContext>;
   private readonly deliveries = new Map<string, DeliveryInfo>();
+  /** user:lesson:type keys of documents being generated — a double tap must not start a second (paid) AI call. */
+  private readonly generating = new Set<string>();
   private settingsCache: { at: number; maintenance: boolean; botEnabled: boolean; registration: boolean } | null = null;
 
   constructor(
@@ -522,16 +526,33 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     const { user, lang } = ctx.state as { user: User; lang: Lang };
     const tpl = DOCUMENT_TEMPLATES[type];
     if (!tpl) return;
+    const key = `${user.id}:${lessonId}:${type}`;
+    if (this.generating.has(key)) return; // already in progress (double tap)
+    this.generating.add(key);
+    // Only one notice per user at a time: the previous "not applicable" message is replaced.
+    if (ctx.session.docNotice) void ctx.telegram.deleteMessage(ctx.chat.id, ctx.session.docNotice).catch(() => {});
+    ctx.session.docNotice = undefined;
     const progress = await this.startProgress(ctx, t(lang, 'doc.generating', { name: tpl.name[lang] }));
     try {
       const result = await this.documents.generate(user.id, lessonId, type);
       await progress.stop();
-      await ctx.reply(t(lang, 'doc.ready', { name: tpl.name[lang], tasks: result.tasksCreated }), { parse_mode: 'HTML' });
-      for (const chunk of this.renderCard(result.rendered, lang)) await ctx.reply(chunk, { parse_mode: 'HTML' });
-      return ctx.reply(t(lang, 'doc.disclaimer'), { parse_mode: 'HTML', ...this.docActions(lang, type, lessonId, result.tasksCreated > 0) });
+      // One message per document: header + card (+ disclaimer and actions on the last chunk).
+      const chunks = this.renderCard(result.rendered, lang);
+      chunks[0] = `${t(lang, 'doc.ready', { name: tpl.name[lang], tasks: result.tasksCreated })}\n\n${chunks[0]}`;
+      chunks[chunks.length - 1] += `\n\n${t(lang, 'doc.disclaimer')}`;
+      for (const [i, chunk] of chunks.entries()) {
+        await ctx.reply(chunk.slice(0, 4096), { parse_mode: 'HTML', ...(i === chunks.length - 1 ? this.docActions(lang, type, lessonId, result.tasksCreated > 0) : {}) });
+      }
     } catch (err) {
       await progress.stop();
+      if (err instanceof NotApplicableError) {
+        const m = await this.eph(ctx, t(lang, 'doc.not_applicable', { name: tpl.name[lang] }), { parse_mode: 'HTML' });
+        ctx.session.docNotice = m.message_id;
+        return;
+      }
       return this.replyError(ctx, err);
+    } finally {
+      this.generating.delete(key);
     }
   }
 
