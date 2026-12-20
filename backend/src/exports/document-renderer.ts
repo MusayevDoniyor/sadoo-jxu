@@ -38,9 +38,9 @@ export type RenderMeta = { lang: Lang; date: string; hasWatermark: boolean };
 // ─────────────────────────────────────────────────────────── shared design tokens
 const C = { brand: '2F6B3A', ink: '1F2933', muted: '6B7280', line: 'D0D5DD', soft: 'F2F6F3', zebra: 'F8FAF9', note: 'F4F5F7' };
 const L: Record<Lang, { date: string; page: string; of: string; subtitle: string; freeFooter: (b: string) => string }> = {
-  uz: { date: 'Sana', page: 'Sahifa', of: '/', subtitle: 'AI yordamida tayyorlangan hujjat loyihasi', freeFooter: b => `${b} bepul tarifi orqali tayyorlandi` },
-  en: { date: 'Date', page: 'Page', of: '/', subtitle: 'AI-assisted document draft', freeFooter: b => `Prepared with the ${b} free plan` },
-  ru: { date: 'Дата', page: 'Стр.', of: '/', subtitle: 'Проект документа, подготовленный с помощью ИИ', freeFooter: b => `Подготовлено в бесплатном тарифе ${b}` },
+  uz: { date: 'Sana', page: 'Sahifa', of: '/', subtitle: 'AI yordamida tayyorlangan hujjat loyihasi', freeFooter: b => `${b} yordamida tayyorlandi` },
+  en: { date: 'Date', page: 'Page', of: '/', subtitle: 'AI-assisted document draft', freeFooter: b => `Prepared with ${b}` },
+  ru: { date: 'Дата', page: 'Стр.', of: '/', subtitle: 'Проект документа, подготовленный с помощью ИИ', freeFooter: b => `Подготовлено с помощью ${b}` },
 };
 const botLink = () => {
   const bot = process.env.BOT_USERNAME?.replace(/^@/, '');

@@ -33,8 +33,8 @@ describe('document renderer', () => {
     expect(freeDocx.includes(Buffer.from('word/media/'))).toBe(true);
     expect(paidDocx.includes(Buffer.from('word/media/'))).toBe(false);
     expect(renderPdf(doc, free).length).toBeGreaterThan(renderPdf(doc, paid).length);
-    expect(renderTxt(doc, free).toString()).toContain('bepul tarif');
-    expect(renderTxt(doc, paid).toString()).not.toContain('bepul tarif');
+    expect(renderTxt(doc, free).toString()).toContain('SADOO yordamida tayyorlandi');
+    expect(renderTxt(doc, paid).toString()).not.toContain('yordamida tayyorlandi');
   });
 
   it('skips empty key-value pairs and keeps Cyrillic text intact', () => {
