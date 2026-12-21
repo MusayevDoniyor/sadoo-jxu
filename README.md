@@ -17,7 +17,8 @@ kechikkan topshiriqlar va murojaatlar statistikasini ko'radi.
 | | Havola |
 |---|---|
 | Telegram bot | [@sadoouzBot](https://t.me/sadoouzBot) |
-| Boshqaruv paneli | https://sadoo-jxu-admin.vercel.app (kirish ma'lumoti jamoadan so'raladi) |
+| Sayt (landing + shaxsiy kabinet) | https://sadoo-jxu.vercel.app — Telegram bot orqali kirish (parolsiz) |
+| Boshqaruv paneli | https://sadoo-jxu.vercel.app/login (kirish ma'lumoti jamoadan so'raladi) |
 
 **Shaxsiy chatda:** botni oching (`/start`) → ovozli xabar yuboring (masalan, xizmat yig'ilishi haqida 20–30 soniya) →
 natija kartasida **📑 Hujjat tayyorlash** → hujjat turini tanlang → DOCX yoki PDF yuklab oling.
