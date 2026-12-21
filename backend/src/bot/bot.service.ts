@@ -272,6 +272,31 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     return admin ? Markup.inlineKeyboard([[Markup.button.url(t(lang, 'locked.contact'), `https://t.me/${admin}`)]]) : undefined;
   }
 
+  /**
+   * Sends a user's feedback to the team member set by FEEDBACK_TELEGRAM_USERNAME (default @Musayev_Doniyor).
+   * The Bot API cannot message by username, so the recipient must have started the bot (be a known user).
+   */
+  private async forwardFeedback(ctx: any, user: User, text: string) {
+    const username = (process.env.FEEDBACK_TELEGRAM_USERNAME || 'Musayev_Doniyor').replace(/^@/, '');
+    const recipient = await this.prisma.user.findFirst({ where: { telegramUsername: { equals: username, mode: 'insensitive' } }, select: { telegramId: true } });
+    if (!recipient?.telegramId) {
+      this.logger.warn(`Feedback not forwarded: @${username} has not started the bot`);
+      return;
+    }
+    const name = this.esc(user.fullName || '—');
+    const lines = [
+      '💬 <b>Yangi fikr-mulohaza</b>',
+      '',
+      `👤 <a href="tg://user?id=${ctx.from.id}">${name}</a>${user.telegramUsername ? ` · @${this.esc(user.telegramUsername)}` : ''}`,
+      `🆔 <code>${ctx.from.id}</code> · 🌐 ${user.language.toUpperCase()}`,
+    ];
+    const job = [user.position, user.unit].filter(Boolean).map(s => this.esc(String(s))).join(' · ');
+    if (job) lines.push(`💼 ${job}`);
+    lines.push(`🕒 ${new Date().toLocaleString('ru-RU', { timeZone: 'Asia/Tashkent', dateStyle: 'short', timeStyle: 'short' })}`);
+    lines.push('', `<blockquote>${this.esc(text.slice(0, 3500))}</blockquote>`);
+    await ctx.telegram.sendMessage(recipient.telegramId.toString(), lines.join('\n'), { parse_mode: 'HTML', link_preview_options: { is_disabled: true } });
+  }
+
   // ------------------------------------------------------------------ handlers
   private registerHandlers(bot: Telegraf<BotContext>) {
     bot.start(ctx => this.welcome(ctx));
@@ -323,6 +348,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     if (ctx.session.awaiting === 'feedback') {
       ctx.session.awaiting = undefined;
       await this.prisma.activityLog.create({ data: { action: 'USER_FEEDBACK', entity: 'USER', entityId: user.id, details: { telegramId: String(ctx.from.id), text: text.slice(0, 2000) } } }).catch(() => null);
+      void this.forwardFeedback(ctx, user, text).catch(err => this.logger.warn(`Feedback forward failed: ${(err as Error)?.message}`));
       return this.eph(ctx, t(lang, 'feedback.thanks'), this.menu(lang));
     }
 
