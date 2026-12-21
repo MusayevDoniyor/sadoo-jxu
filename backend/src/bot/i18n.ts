@@ -22,14 +22,18 @@ const uz: Dict = {
   'cmd.language': '🌐 Tilni o‘zgartirish',
   'cmd.help': '❓ Yordam',
   'cmd.cancel': '❌ Bekor qilish',
+  'cmd.sayt': '💻 Saytdagi kabinet',
+  'site.open': '💻 Saytda ochish',
+  'site.btn': '↗️ Kabinetni ochish',
+  'site.link': '💻 <b>Saytdagi kabinet</b>\n\nHujjatlar arxivi, topshiriqlar va limitlar. Tugma sizni parolsiz kiritadi.\n\n⏱ Havola 5 daqiqa amal qiladi va bir marta ishlaydi. Uni boshqalarga yubormang.',
 
   'start.welcome': p =>
     `👋 <b>Assalomu alaykum, ${p.name}!</b>\n\n` +
     '🎙 Ovozli xabar yuboring (yoki audio, video, rasm, PDF, matn) — men undan <b>tayyor hujjat</b> qilib beraman.\n\n' +
-    `⏱ Bu oy qolgan: <b>${p.minutes} daqiqa</b>\n🌐 Til: /language`,
+    `⏱ Bu oy qolgan: <b>${p.minutes} daqiqa</b>\n💻 Saytdagi kabinet: /sayt\n🌐 Til: /language`,
   help:
     '❓ <b>Qanday ishlaydi?</b>\n\n1️⃣ Ovozli xabar, majlis yozuvi, rasm, PDF yoki matn yuboring.\n2️⃣ Bot matnni ajratadi, qisqa mazmun va vazifalarni chiqaradi.\n3️⃣ <b>📑 Hujjat tayyorlash</b> tugmasi orqali kerakli hujjat turini tanlang.\n4️⃣ DOCX/PDF yuklab oling, tekshiring va imzolang.\n\n' +
-    '📌 /tasks — ochiq topshiriqlar va muddatlar (muddat yaqinlashganda eslatma keladi)\n👤 /profile — kim ekaningiz va qayerda o‘qish/ishlashingiz (hujjatlarda ko‘rsatiladi)\n🌐 /language — til\n\n⚠️ <i>Hujjatlar AI loyihasi hisoblanadi va xodim tomonidan tekshirilishi shart.</i>',
+    '📌 /tasks — ochiq topshiriqlar va muddatlar (muddat yaqinlashganda eslatma keladi)\n👤 /profile — kim ekaningiz va qayerda o‘qish/ishlashingiz (hujjatlarda ko‘rsatiladi)\n💻 /sayt — hujjatlar arxivi va topshiriqlar saytda\n🌐 /language — til\n\n⚠️ <i>Hujjatlar AI loyihasi hisoblanadi va xodim tomonidan tekshirilishi shart.</i>',
   'lang.choose': '🌐 Tilni tanlang:',
   'lang.set': '✅ Til o‘zgartirildi: O‘zbekcha',
   'profile.card': p => `👤 <b>Profil</b>\n\nIsm: ${p.name}\nKim: ${p.position}\nJoy: ${p.unit}\n\n<i>Bu ma’lumotlar tayyorlangan hujjatlarda «Tuzuvchi» sifatida ko‘rsatiladi.</i>`,
@@ -194,14 +198,18 @@ const en: Dict = {
   'cmd.language': '🌐 Change language',
   'cmd.help': '❓ Help',
   'cmd.cancel': '❌ Cancel',
+  'cmd.sayt': '💻 Web dashboard',
+  'site.open': '💻 Open on the website',
+  'site.btn': '↗️ Open dashboard',
+  'site.link': '💻 <b>Web dashboard</b>\n\nYour documents, tasks and limits. The button signs you in without a password.\n\n⏱ The link works once and expires in 5 minutes. Do not share it.',
 
   'start.welcome': p =>
     `👋 <b>Hello, ${p.name}!</b>\n\n` +
     '🎙 Send a voice message (or audio, video, photo, PDF, text) — I will turn it into a <b>ready document</b>.\n\n' +
-    `⏱ Remaining this month: <b>${p.minutes} min</b>\n🌐 Language: /language`,
+    `⏱ Remaining this month: <b>${p.minutes} min</b>\n💻 Web dashboard: /sayt\n🌐 Language: /language`,
   help:
     '❓ <b>How it works</b>\n\n1️⃣ Send a voice message, meeting recording, photo, PDF or text.\n2️⃣ The bot extracts the text, a short summary and action items.\n3️⃣ Tap <b>📑 Prepare document</b> and pick the document type.\n4️⃣ Download DOCX/PDF, review and sign.\n\n' +
-    '📌 /tasks — open tasks and deadlines (you get a reminder before the deadline)\n👤 /profile — who you are and where you study/work (shown in documents)\n🌐 /language — language\n\n⚠️ <i>Documents are AI drafts and must be reviewed by an officer.</i>',
+    '📌 /tasks — open tasks and deadlines (you get a reminder before the deadline)\n👤 /profile — who you are and where you study/work (shown in documents)\n💻 /sayt — your documents and tasks on the website\n🌐 /language — language\n\n⚠️ <i>Documents are AI drafts and must be reviewed by an officer.</i>',
   'lang.choose': '🌐 Choose a language:',
   'lang.set': '✅ Language changed: English',
   'profile.card': p => `👤 <b>Profile</b>\n\nName: ${p.name}\nWho: ${p.position}\nWhere: ${p.unit}\n\n<i>Shown as the author in prepared documents.</i>`,
@@ -366,14 +374,18 @@ const ru: Dict = {
   'cmd.language': '🌐 Сменить язык',
   'cmd.help': '❓ Помощь',
   'cmd.cancel': '❌ Отмена',
+  'cmd.sayt': '💻 Кабинет на сайте',
+  'site.open': '💻 Открыть на сайте',
+  'site.btn': '↗️ Открыть кабинет',
+  'site.link': '💻 <b>Кабинет на сайте</b>\n\nДокументы, поручения и лимиты. Кнопка выполнит вход без пароля.\n\n⏱ Ссылка действует 5 минут и срабатывает один раз. Не пересылайте её.',
 
   'start.welcome': p =>
     `👋 <b>Здравствуйте, ${p.name}!</b>\n\n` +
     '🎙 Отправьте голосовое (или аудио, видео, фото, PDF, текст) — я подготовлю <b>готовый документ</b>.\n\n' +
-    `⏱ Остаток в этом месяце: <b>${p.minutes} мин</b>\n🌐 Язык: /language`,
+    `⏱ Остаток в этом месяце: <b>${p.minutes} мин</b>\n💻 Кабинет на сайте: /sayt\n🌐 Язык: /language`,
   help:
     '❓ <b>Как это работает</b>\n\n1️⃣ Отправьте голосовое, запись совещания, фото, PDF или текст.\n2️⃣ Бот выделит текст, краткое содержание и задачи.\n3️⃣ Нажмите <b>📑 Подготовить документ</b> и выберите тип.\n4️⃣ Скачайте DOCX/PDF, проверьте и подпишите.\n\n' +
-    '📌 /tasks — открытые поручения и сроки (напоминание перед сроком)\n👤 /profile — кто вы и где учитесь/работаете (указывается в документах)\n🌐 /language — язык\n\n⚠️ <i>Документы — проекты ИИ и подлежат проверке сотрудником.</i>',
+    '📌 /tasks — открытые поручения и сроки (напоминание перед сроком)\n👤 /profile — кто вы и где учитесь/работаете (указывается в документах)\n💻 /sayt — документы и поручения на сайте\n🌐 /language — язык\n\n⚠️ <i>Документы — проекты ИИ и подлежат проверке сотрудником.</i>',
   'lang.choose': '🌐 Выберите язык:',
   'lang.set': '✅ Язык изменён: Русский',
   'profile.card': p => `👤 <b>Профиль</b>\n\nИмя: ${p.name}\nКто: ${p.position}\nГде: ${p.unit}\n\n<i>Указывается как составитель в документах.</i>`,

@@ -47,6 +47,9 @@ Xodim natijalarni saytdagi shaxsiy kabinetda ko‘radi, rahbar esa boshqaruv pan
 3. Guruhga qisqa mazmun va topshiriqlar chiqadi; hujjatni so‘ragan xodim uni shaxsiy chatda oladi.
 
 **Saytda**
+- Eng tez yo‘l: botga `/sayt` yuboring (yoki `/cabinet` dagi **💻 Saytda ochish**). Bot bir martalik havola beradi, u parolsiz to‘g‘ridan-to‘g‘ri kabinetni ochadi.
+- Yoki saytning o‘zidan:
+
 1. https://sadoo-jxu.vercel.app/kirish da **Telegram orqali kirish** ni bosing.
 2. Botda chiqqan kod saytdagi bilan bir xil ekanini tekshirib, **Tasdiqlash** ni bosing.
 3. Kabinetda hujjatlarni yuklab oling va bajarilgan topshiriqlarni belgilang.
@@ -92,7 +95,7 @@ AI yo‘q ma’lumotni o‘ylab topmaydi.
 
 ### Veb-sayt va shaxsiy kabinet
 - Ochiq landing sahifa: o‘zbek, rus va ingliz tillarida, til tanlovi cookie’da saqlanadi.
-- **Parolsiz kirish:** sayt bir martalik kod va 4 xonali PIN beradi, xodim uni botda tasdiqlaydi.
+- **Parolsiz kirish, ikki yo‘l:** botdagi `/sayt` bir martalik havola beradi (bosish bilan kiradi); yoki saytda kod va 4 xonali PIN chiqadi, xodim uni botda tasdiqlaydi.
 - Kabinet: hujjatlar arxivi (PDF/DOCX yuklab olish), topshiriqlar (belgilash va bekor qilish), tarif limitlari va
   ogohlantirishlar. Kabinet foydalanuvchining botdagi tilida ochiladi.
 
@@ -168,7 +171,8 @@ Next.js 15 / React 19 · Jest · GitHub Actions · Render (API va baza) · Verce
 - **Admin kirishi:** parollar scrypt bilan xeshlanadi; IP bo‘yicha daqiqasiga 5 urinish va akkaunt bo‘yicha bloklash
   (15 daqiqada 5 xato). Noma’lum email ham bir xil javob oladi, ya’ni email mavjudligini aniqlab bo‘lmaydi.
 - **Saytga kirish:** parol yo‘q. Bir martalik kod 5 daqiqa amal qiladi, bir marta ishlaydi; botdagi PIN saytdagi
-  bilan solishtiriladi (begona havola orqali tasdiqlashdan himoya).
+  bilan solishtiriladi (begona havola orqali tasdiqlashdan himoya). `/sayt` havolasi faqat foydalanuvchining shaxsiy
+  chatiga yuboriladi va ochilgach URL’dan o‘chiriladi.
 - **Sessiyalar:** `httpOnly` cookie. Admin (`access_token`) va foydalanuvchi (`user_token`) sessiyalari alohida,
   foydalanuvchi API’si faqat foydalanuvchi tokenini qabul qiladi.
 - **RBAC:** Super admin / Admin va 11 ta aniq ruxsat; har bir o‘zgarish `ActivityLog`ga (IP bilan) yoziladi.
@@ -208,6 +212,7 @@ npm run dev
 | `DATABASE_URL` | PostgreSQL ulanishi |
 | `JWT_SECRET` | sessiya tokenlari (kamida 32 belgi, aks holda server ishga tushmaydi) |
 | `TELEGRAM_BOT_TOKEN`, `BOT_USERNAME`, `BOT_MODE` | bot tokeni va nomi; lokal `polling`, prod `webhook` |
+| `SITE_URL` | sayt manzili (standart `https://sadoo-jxu.vercel.app`); `/sayt` havolalari uchun |
 | `BOT_WEBHOOK_URL`, `BOT_WEBHOOK_SECRET` | faqat prod: webhook manzili va maxfiy kaliti |
 | `BOT_API_SECRET` | ishonchli tashqi klientlar uchun `/api/auth/telegram` kaliti |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | AI (transkripsiya va tahlil) |
@@ -226,7 +231,7 @@ npm run dev
 ## Testlar va sifat
 
 ```bash
-cd backend && npm test            # 28 ta unit test
+cd backend && npm test            # 30 ta unit test
 cd backend && npm run typecheck
 cd admin && npx tsc --noEmit && npm run build
 ```

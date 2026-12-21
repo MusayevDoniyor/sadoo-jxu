@@ -45,4 +45,20 @@ describe('WebLoginService', () => {
     expect(svc.pendingPin(code)).toBeNull();
     expect(svc.pendingPin('nope')).toBeNull();
   });
+
+  it('issues a pre-approved link code for the bot user that works once', () => {
+    const svc = new WebLoginService();
+    const code = svc.issueFor('user-7');
+    expect(svc.pendingPin(code)).toBeNull();
+    expect(svc.approve(code, 'someone-else')).toBe(false);
+    expect(svc.poll(code)).toEqual({ status: 'approved', userId: 'user-7' });
+    expect(svc.poll(code)).toEqual({ status: 'expired' });
+  });
+
+  it('expires a link code after five minutes', () => {
+    const svc = new WebLoginService();
+    const now = Date.now();
+    const code = svc.issueFor('user-7', now);
+    expect(svc.poll(code, now + WEB_LOGIN_TTL_MS)).toEqual({ status: 'expired' });
+  });
 });

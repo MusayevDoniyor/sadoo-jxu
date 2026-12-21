@@ -55,6 +55,8 @@ type DeliveryInfo = {
 type Attachment = { fileId: string; size: number; mime: string; name: string };
 
 const MAX_TG_FILE = 20 * 1024 * 1024;
+/** Public website (landing + web cabinet), used for the one-time sign-in links. */
+const SITE_URL = (process.env.SITE_URL || 'https://sadoo-jxu.vercel.app').replace(/\/+$/, '');
 const MENU_KEYS = ['btn.new', 'btn.tasks', 'btn.history', 'btn.cabinet', 'btn.profile', 'btn.language', 'btn.help', 'btn.feedback'];
 const MENU_LABELS = new Set(MENU_KEYS.flatMap(k => allLabels(k)));
 const PREVIEW_CHARS = 500;
@@ -150,7 +152,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   }
 
   private commands(lang: Lang) {
-    return (['start', 'tasks', 'history', 'cabinet', 'profile', 'language', 'help', 'cancel'] as const).map(c => ({ command: c, description: t(lang, `cmd.${c}`) }));
+    return (['start', 'tasks', 'history', 'cabinet', 'sayt', 'profile', 'language', 'help', 'cancel'] as const).map(c => ({ command: c, description: t(lang, `cmd.${c}`) }));
   }
 
   private groupCommands(lang: Lang) {
@@ -387,6 +389,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     bot.command(['tasks', 'topshiriqlar'], ctx => this.showTasks(ctx));
     bot.command('history', ctx => this.renderHistory(ctx, 1, false));
     bot.command(['cabinet', 'stats'], ctx => this.cabinet(ctx));
+    bot.command(['sayt', 'web', 'site'], ctx => this.siteLink(ctx));
     bot.command('profile', ctx => this.profile(ctx));
     bot.command('language', ctx => this.eph(ctx, t(ctx.state.lang, 'lang.choose'), this.langKeyboard()));
     bot.command('referral', ctx => this.referral(ctx));
@@ -627,6 +630,8 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
 
     try {
       switch (parts[0]) {
+        case 'site':
+          return this.siteLink(ctx);
         case 'web': {
           const approved = parts[1] === 'ok' && this.webLogin.approve(parts[2] ?? '', user.id);
           if (parts[1] === 'no') this.webLogin.reject(parts[2] ?? '');
@@ -906,8 +911,25 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
         chatLimit: d.usage.conversations[1],
         invites,
       }),
-      { parse_mode: 'HTML', ...(this.adminContact(lang) ?? {}) },
+      {
+        parse_mode: 'HTML',
+        ...Markup.inlineKeyboard([
+          [Markup.button.callback(t(lang, 'site.open'), 'site:open')],
+          ...(process.env.ADMIN_TELEGRAM_USERNAME ? [[Markup.button.url(t(lang, 'locked.contact'), `https://t.me/${process.env.ADMIN_TELEGRAM_USERNAME.replace(/^@/, '')}`)]] : []),
+        ]),
+      },
     );
+  }
+
+  /**
+   * `/sayt` and the cabinet's "open on the website" button: a one-time link that signs this user straight into the web cabinet.
+   * The code is created on demand (valid 5 minutes, works once) and only ever sent to the user's own private chat.
+   */
+  private async siteLink(ctx: any) {
+    const { user, lang } = ctx.state as { user: User; lang: Lang };
+    const code = this.webLogin.issueFor(user.id);
+    const url = `${SITE_URL}/kirish?code=${encodeURIComponent(code)}`;
+    return this.eph(ctx, t(lang, 'site.link'), { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.url(t(lang, 'site.btn'), url)]]) });
   }
 
   private profileCard(user: User, lang: Lang, saved = false) {

@@ -12,7 +12,7 @@ import { LangSwitch, useT } from '../../../components/site/i18n';
 
 type Request = { code: string; pin: string; botUrl: string; expiresAt: number };
 type ErrKey = 'tooMany' | 'failed' | 'offline' | 'blocked' | 'generic';
-type Phase = 'idle' | 'starting' | 'waiting' | 'expired' | 'approved';
+type Phase = 'idle' | 'starting' | 'waiting' | 'expired' | 'approved' | 'redeeming' | 'linkExpired';
 
 const POLL_MS = 2000;
 
@@ -27,11 +27,34 @@ export default function SignIn() {
   const [lost, setLost] = useState(false);
   const generation = useRef(0);
 
-  // Already signed in → straight to the cabinet.
+  // A one-time link from the bot (/sayt): /kirish?code=… is already approved, so redeem it at once.
+  // Otherwise, if a session exists, go straight to the cabinet.
   useEffect(() => {
-    fetch(`${apiBase}/web/me`, { credentials: 'include' })
-      .then(r => r.ok && router.replace('/app'))
-      .catch(() => {});
+    const code = new URLSearchParams(window.location.search).get('code');
+    if (!code) {
+      fetch(`${apiBase}/web/me`, { credentials: 'include' })
+        .then(r => r.ok && router.replace('/app'))
+        .catch(() => {});
+      return;
+    }
+    window.history.replaceState(null, '', '/kirish'); // the code works once; keep it out of history and screenshots
+    setPhase('redeeming');
+    fetch(`${apiBase}/auth/web/poll/${encodeURIComponent(code)}`, { credentials: 'include' })
+      .then(async res => {
+        const status = res.ok ? ((await res.json()) as { status: string }).status : res.status === 401 ? 'blocked' : 'failed';
+        if (status === 'approved') {
+          setPhase('approved');
+          router.replace('/app');
+          router.refresh();
+        } else if (status === 'blocked' || status === 'failed') {
+          setPhase('idle');
+          setError(status);
+        } else setPhase('linkExpired');
+      })
+      .catch(() => {
+        setPhase('idle');
+        setError('offline');
+      });
   }, [router]);
 
   const start = useCallback(async () => {
@@ -112,7 +135,12 @@ export default function SignIn() {
         <h1>{L.title}</h1>
         <p>{L.lead}</p>
 
-        {phase === 'approved' ? (
+        {phase === 'redeeming' ? (
+          <div className="s-approved" role="status">
+            <i className="s-mini-spin" style={{ width: 28, height: 28, borderWidth: 3 }} aria-hidden="true" />
+            <b>{L.redeeming}</b>
+          </div>
+        ) : phase === 'approved' ? (
           <div className="s-approved" role="status">
             <CircleCheck size={40} strokeWidth={1.6} aria-hidden="true" />
             <b>{L.approved}</b>
@@ -148,12 +176,13 @@ export default function SignIn() {
               ))}
             </ol>
             {phase === 'expired' && <div className="s-err warn">{L.expired}</div>}
+            {phase === 'linkExpired' && <div className="s-err warn">{L.linkExpired}</div>}
             {error && (
               <div className="s-err" role="alert">
                 {L[error]}
               </div>
             )}
-            <button type="button" className="s-btn solid" style={{ marginTop: error || phase === 'expired' ? 16 : 0 }} onClick={start} disabled={phase === 'starting'}>
+            <button type="button" className="s-btn solid" style={{ marginTop: error || phase === 'expired' || phase === 'linkExpired' ? 16 : 0 }} onClick={start} disabled={phase === 'starting'}>
               {phase === 'starting' ? <i className="s-mini-spin light" aria-hidden="true" /> : <Send size={17} />}{' '}
               {phase === 'starting' ? L.starting : L.start}
             </button>

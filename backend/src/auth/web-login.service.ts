@@ -25,6 +25,16 @@ export class WebLoginService {
     return { code, pin, expiresIn: WEB_LOGIN_TTL_MS / 1000 };
   }
 
+  /**
+   * A sign-in link the bot sends to the user themselves (`/sayt`): the code is approved from the start, so opening the link
+   * signs in at once. Same rules as a confirmed request: valid for five minutes, consumed on first use.
+   */
+  issueFor(userId: string, now = Date.now()) {
+    const { code } = this.start(now);
+    this.entries.get(code)!.userId = userId;
+    return code;
+  }
+
   /** The PIN of a still-pending request, or null when the code is unknown, expired or already approved. */
   pendingPin(code: string, now = Date.now()) {
     const entry = this.live(code, now);
