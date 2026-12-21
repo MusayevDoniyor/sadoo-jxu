@@ -1592,15 +1592,29 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     const glang = normalizeLang(group.language);
     if (group.whoCanUse === "admins" && !(await this.isGroupAdmin(ctx)))
       return reply(t(glang, "g.admins_only"));
-    const source = ctx.message.reply_to_message;
-    if (!source || source.from?.id === ctx.botInfo?.id)
+    // A normal reply carries reply_to_message; a reply to a channel post or another chat (e.g. in a channel's
+    // discussion group) carries external_reply with the same media fields, and a quoted part comes as quote.
+    const msg = ctx.message;
+    const source = msg.reply_to_message ?? msg.external_reply;
+    if (!source || source.from?.id === ctx.botInfo?.id) {
+      this.logger.warn(
+        `Group command without a reply: chat=${ctx.chat.type} fields=${Object.keys(msg).join(",")}`,
+      );
       return reply(t(glang, "g.need_reply"));
+    }
     const attachment = this.attachmentOf(source);
-    const text: string = (source.text || source.caption || "").trim();
+    const text: string = (
+      source.text ||
+      source.caption ||
+      msg.quote?.text ||
+      ""
+    ).trim();
+    // external_reply.message_id belongs to the other chat: answer under the command itself then.
+    const sourceMsgId: number = msg.reply_to_message?.message_id ?? msg.message_id;
     if (!attachment && text.length < 40) return reply(t(glang, "g.no_media"));
     if (attachment && attachment.size > MAX_TG_FILE)
       return reply(t(lang, "media.too_big"));
-    const dedupeKey = `${ctx.chat.id}:${source.message_id}:${cmd}`;
+    const dedupeKey = `${ctx.chat.id}:${sourceMsgId}:${cmd}`;
     if (this.groupRequests.has(dedupeKey)) return;
     this.groupRequests.add(dedupeKey);
 
@@ -1627,7 +1641,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
         group: {
           groupId: group.id,
           docType: COMMAND_DOC[cmd],
-          sourceMsgId: source.message_id,
+          sourceMsgId,
           dedupeKey,
         },
       });
@@ -1674,28 +1688,51 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
       });
       return;
     }
+    // The group always sees what the recording was about (summary, key points, tasks), with buttons to draft any
+    // document type; /bayonnoma additionally drafts the minutes right away.
+    const card = await tg.sendMessage(d.chatId, this.groupCard(a, transcript, glang, user), {
+      parse_mode: "HTML",
+      ...replyTo,
+      ...this.groupDocPicker(glang, lesson.id),
+    });
     if (d.group.docType)
-      return this.groupGenerateDoc(
-        group,
-        user,
-        lesson.id,
-        d.group.docType,
-        d.group.sourceMsgId,
+      return this.groupGenerateDoc(group, user, lesson.id, d.group.docType, card.message_id);
+  }
+
+  /** Compact result card for a group: who sent it, summary, key points, action items and a short text preview. */
+  private groupCard(a: any, transcript: string, glang: Lang, user: User) {
+    const sections = [t(glang, "g.card_head", { who: this.displayName(user) })];
+    const translation = String(a.translation || "").trim();
+    const foreign = translation && a.detectedLanguage && normalizeLang(a.detectedLanguage) !== glang;
+    if (foreign && a.languageName)
+      sections.push(`🌍 ${t(glang, "result.lang")}: ${this.esc(a.languageName)} → ${t(glang, "result.translated")}`);
+    if (a.executiveSummary)
+      sections.push(`${t(glang, "result.summary")}\n${this.esc(String(a.executiveSummary).slice(0, 700))}`);
+    const points: string[] = (a.keyPoints ?? []).slice(0, 5);
+    if (points.length)
+      sections.push(`${t(glang, "g.points")}\n${points.map((x) => `• ${this.esc(x)}`).join("\n")}`);
+    const actions: string[] = a.actionItems ?? [];
+    if (actions.length)
+      sections.push(
+        `${t(glang, "result.actions")}\n${actions.slice(0, 5).map((x) => `▫️ ${this.esc(x)}`).join("\n")}${actions.length > 5 ? `\n<i>+${actions.length - 5}</i>` : ""}`,
       );
-    const summary = a.executiveSummary
-      ? `\n\n${this.esc(String(a.executiveSummary).slice(0, 600))}`
-      : "";
-    const rows = DOC_TYPES.map((type) => [
+    const source = foreign ? translation : transcript;
+    const preview = source.length > 300 ? `${source.slice(0, 300).replace(/\s+\S*$/, "")}…` : source;
+    sections.push(`${t(glang, "result.text")}\n<i>${this.esc(preview)}</i>`);
+    sections.push(t(glang, "g.card_pick"));
+    return sections.join("\n\n").slice(0, 4000);
+  }
+
+  private groupDocPicker(glang: Lang, lessonId: string) {
+    const buttons = DOC_TYPES.map((type) =>
       Markup.button.callback(
         `${DOCUMENT_TEMPLATES[type].emoji} ${DOCUMENT_TEMPLATES[type].name[glang]}`,
-        `gdoc:${type}:${lesson.id}`,
+        `gdoc:${type}:${lessonId}`,
       ),
-    ]);
-    await tg.sendMessage(
-      d.chatId,
-      `${t(glang, "g.pick_doc", { who: this.displayName(user) })}${summary}`,
-      { parse_mode: "HTML", ...replyTo, ...Markup.inlineKeyboard(rows) },
     );
+    const rows: (typeof buttons)[] = [];
+    for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
+    return Markup.inlineKeyboard(rows);
   }
 
   /**
@@ -2051,7 +2088,6 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
             return alert(t(glang, "not_found"));
           if (lesson.userId !== user.id) return alert(t(glang, "g.owner_only"));
           await ctx.answerCbQuery().catch(() => {});
-          await ctx.editMessageReplyMarkup(undefined).catch(() => {});
           return this.groupGenerateDoc(
             group,
             user,

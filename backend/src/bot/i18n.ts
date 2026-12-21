@@ -160,6 +160,9 @@ const uz: Dict = {
   'g.btn.rem': p => `⏰ Eslatma: ${p.v}`,
   'g.saved': '✅ Saqlandi',
   'g.private_only': 'ℹ️ Bu buyruq guruhlar uchun. Shaxsiy chatda materialni shunchaki yuboring.',
+  'g.card_head': p => `🎙 <b>${p.who}</b> yuborgan material tahlil qilindi`,
+  'g.points': '💡 <b>Asosiy fikrlar</b>',
+  'g.card_pick': '👇 Hujjat tayyorlash uchun turini tanlang:',
 };
 
 const en: Dict = {
@@ -318,6 +321,9 @@ const en: Dict = {
   'g.btn.rem': p => `⏰ Reminders: ${p.v}`,
   'g.saved': '✅ Saved',
   'g.private_only': 'ℹ️ This command is for groups. In a private chat just send the material.',
+  'g.card_head': p => `🎙 Material from <b>${p.who}</b> is analysed`,
+  'g.points': '💡 <b>Key points</b>',
+  'g.card_pick': '👇 Pick a document type to draft:',
 };
 
 const ru: Dict = {
@@ -476,6 +482,9 @@ const ru: Dict = {
   'g.btn.rem': p => `⏰ Напоминания: ${p.v}`,
   'g.saved': '✅ Сохранено',
   'g.private_only': 'ℹ️ Эта команда для групп. В личном чате просто отправьте материал.',
+  'g.card_head': p => `🎙 Материал от <b>${p.who}</b> проанализирован`,
+  'g.points': '💡 <b>Главное</b>',
+  'g.card_pick': '👇 Выберите тип документа:',
 };
 
 /** Exported for the completeness test (every key must exist in every language). */
