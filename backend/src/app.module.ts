@@ -16,6 +16,7 @@ import { BotModule } from './bot/bot.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { ReferralsModule } from './referrals/referrals.module';
 import { TasksModule } from './tasks/tasks.module';
+import { WebModule } from './web/web.module';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { TasksModule } from './tasks/tasks.module';
     RealtimeModule,
     ReferralsModule,
     TasksModule,
+    WebModule,
     AdminModule,
     BotModule,
   ],

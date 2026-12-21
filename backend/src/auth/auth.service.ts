@@ -38,6 +38,13 @@ export class AuthService {
     return { user, ...(await this.issueUserTokens(user.id)) };
   }
 
+  /** Session for a browser that signed in through the bot: a user token only (no refresh token), valid for 7 days. */
+  async webSession(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.isActive) throw new UnauthorizedException('User is blocked');
+    return { accessToken: await this.jwt.signAsync({ sub: user.id, kind: 'user' }, { expiresIn: '7d' }) };
+  }
+
   async verifyToken(token: string) {
     try {
       return await this.jwt.verifyAsync<{ sub: string; kind: string }>(token);

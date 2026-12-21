@@ -4,6 +4,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { AdminAuthGuard } from './admin-auth.guard';
+import { WebLoginService } from './web-login.service';
 
 @Global()
 @Module({
@@ -18,7 +19,7 @@ import { AdminAuthGuard } from './admin-auth.guard';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtAuthGuard, AdminAuthGuard],
-  exports: [AuthService, JwtAuthGuard, AdminAuthGuard],
+  providers: [AuthService, WebLoginService, JwtAuthGuard, AdminAuthGuard],
+  exports: [AuthService, WebLoginService, JwtAuthGuard, AdminAuthGuard],
 })
 export class AuthModule {}

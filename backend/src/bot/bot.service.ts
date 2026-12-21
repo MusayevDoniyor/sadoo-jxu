@@ -4,6 +4,7 @@ import { Context, Markup, Telegraf, session } from 'telegraf';
 import { Update } from 'telegraf/types';
 import { Group, TaskStatus, User } from '@prisma/client';
 import { AuthService } from '../auth/auth.service';
+import { WebLoginService } from '../auth/web-login.service';
 import { LessonsService } from '../lessons/lessons.service';
 import { FeatureLockedError, LimitReachedError, PlansService } from '../plans/plans.service';
 import { AiService } from '../ai/ai.service';
@@ -98,6 +99,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     private documents: DocumentsService,
     private tasks: TasksService,
     private groups: GroupsService,
+    private webLogin: WebLoginService,
   ) {}
 
   // ------------------------------------------------------------------ lifecycle
@@ -380,7 +382,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     bot.use((ctx, next) => (ctx.state.group ? this.handleGroup(ctx) : next()));
     bot.command(['bayonnoma', 'hujjat', 'sozlamalar'], ctx => this.eph(ctx, t(ctx.state.lang, 'g.private_only')));
     bot.command('yordam', ctx => this.eph(ctx, t(ctx.state.lang, 'help'), { parse_mode: 'HTML' }));
-    bot.start(ctx => this.welcome(ctx));
+    bot.start(ctx => (this.startPayload(ctx).startsWith('web_') ? this.webSignIn(ctx) : this.welcome(ctx)));
     bot.help(ctx => this.eph(ctx, t(ctx.state.lang, 'help'), { parse_mode: 'HTML' }));
     bot.command(['tasks', 'topshiriqlar'], ctx => this.showTasks(ctx));
     bot.command('history', ctx => this.renderHistory(ctx, 1, false));
@@ -415,6 +417,27 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     bot.on('text', ctx => this.handleText(ctx));
     bot.on(['voice', 'audio', 'video', 'video_note', 'photo', 'document'], ctx => this.handleMedia(ctx));
     bot.on('callback_query', ctx => this.handleAction(ctx));
+  }
+
+  private startPayload(ctx: any): string {
+    const text: string = ctx.message?.text ?? '';
+    return text.startsWith('/start ') ? text.slice(7).trim() : '';
+  }
+
+  /** `/start web_<code>`: the website asked to sign in; show its PIN and wait for the user's confirmation. */
+  private async webSignIn(ctx: any) {
+    const lang = ctx.state.lang as Lang;
+    const code = this.startPayload(ctx).slice(4);
+    const pin = this.webLogin.pendingPin(code);
+    if (!pin) return this.eph(ctx, t(lang, 'web.expired'), this.menu(lang));
+    return this.eph(
+      ctx,
+      t(lang, 'web.confirm', { pin }),
+      {
+        parse_mode: 'HTML',
+        ...Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'web.btn.ok'), `web:ok:${code}`), Markup.button.callback(t(lang, 'web.btn.no'), `web:no:${code}`)]]),
+      },
+    );
   }
 
   private async welcome(ctx: any) {
@@ -604,6 +627,12 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
 
     try {
       switch (parts[0]) {
+        case 'web': {
+          const approved = parts[1] === 'ok' && this.webLogin.approve(parts[2] ?? '', user.id);
+          if (parts[1] === 'no') this.webLogin.reject(parts[2] ?? '');
+          await ctx.editMessageText(t(lang, parts[1] === 'no' ? 'web.rejected' : approved ? 'web.done' : 'web.expired'), { parse_mode: 'HTML' }).catch(() => {});
+          return;
+        }
         case 'lang': {
           const next = normalizeLang(parts[1]);
           await this.prisma.user.update({

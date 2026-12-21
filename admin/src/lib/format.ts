@@ -52,3 +52,7 @@ export const ACTION_LABELS: Record<string, string> = {
   GROUP_UPDATED: 'Guruh holati o‘zgartirildi',
 };
 export const TX_LABELS: Record<string, string> = { TOP_UP: 'To‘ldirish', PLAN_PURCHASE: 'Tarif', REFERRAL: 'Referal', BONUS: 'Bonus', ADJUSTMENT: 'Tuzatish' };
+
+const MEDIA_LABELS: Record<string, string> = { VOICE: 'Ovozli xabar', AUDIO: 'Audio', VIDEO: 'Video', VIDEO_NOTE: 'Video xabar', IMAGE: 'Rasm', PDF: 'PDF', URL: 'Havola' };
+export const mediaLabel = (t: string) => MEDIA_LABELS[t] ?? t;
+export const fmtDuration = (s?: number | null) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : null);
