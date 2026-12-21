@@ -1,8 +1,8 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { TaskStatus } from "@prisma/client";
-import { PrismaService } from "../prisma/prisma.service";
-import { ExtractedTask } from "../ai/document-templates";
-import { matchAssignee } from "../bot/group-logic";
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { TaskStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { ExtractedTask } from '../ai/document-templates';
+import { matchAssignee } from '../bot/group-logic';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -15,11 +15,7 @@ export class TasksService {
    * For a material sent from a group, each task is tied to the group and, when its "responsible" names one known
    * member, assigned to that member.
    */
-  async replaceFromDocument(
-    userId: string,
-    lessonId: string,
-    tasks: ExtractedTask[],
-  ) {
+  async replaceFromDocument(userId: string, lessonId: string, tasks: ExtractedTask[]) {
     await this.prisma.task.deleteMany({
       where: { userId, lessonId, status: TaskStatus.OPEN },
     });
@@ -38,11 +34,11 @@ export class TasksService {
               },
             },
           })
-        ).map((m) => m.user)
+        ).map(m => m.user)
       : [];
     const data = tasks
-      .filter((t) => t.title?.trim())
-      .map((t) => ({
+      .filter(t => t.title?.trim())
+      .map(t => ({
         userId,
         lessonId,
         groupId,
@@ -51,10 +47,7 @@ export class TasksService {
         owner: t.owner?.trim() || null,
         dueText: t.dueText?.trim() || null,
         // End of the given day in Tashkent (UTC+5)
-        dueDate:
-          t.dueDate && ISO_DATE.test(t.dueDate)
-            ? new Date(`${t.dueDate}T18:59:59.000Z`)
-            : null,
+        dueDate: t.dueDate && ISO_DATE.test(t.dueDate) ? new Date(`${t.dueDate}T18:59:59.000Z`) : null,
       }));
     if (data.length) await this.prisma.task.createMany({ data });
     return data.length;
@@ -67,10 +60,7 @@ export class TasksService {
         status: TaskStatus.OPEN,
         OR: [{ userId }, { assigneeId: userId }],
       },
-      orderBy: [
-        { dueDate: { sort: "asc", nulls: "last" } },
-        { createdAt: "asc" },
-      ],
+      orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
       take: 30,
     });
   }
@@ -79,10 +69,7 @@ export class TasksService {
   listGroupOpen(groupId: string) {
     return this.prisma.task.findMany({
       where: { groupId, status: TaskStatus.OPEN },
-      orderBy: [
-        { dueDate: { sort: "asc", nulls: "last" } },
-        { createdAt: "asc" },
-      ],
+      orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
       include: {
         assignee: { select: { fullName: true, telegramUsername: true } },
       },
@@ -94,7 +81,7 @@ export class TasksService {
   listByLesson(lessonId: string) {
     return this.prisma.task.findMany({
       where: { lessonId, status: TaskStatus.OPEN },
-      orderBy: { createdAt: "asc" },
+      orderBy: { createdAt: 'asc' },
       include: {
         assignee: {
           select: {
@@ -134,7 +121,7 @@ export class TasksService {
     const task = await this.prisma.task.findFirst({
       where: { id: taskId, OR: [{ userId }, { assigneeId: userId }] },
     });
-    if (!task) throw new NotFoundException("Task not found");
+    if (!task) throw new NotFoundException('Task not found');
     return this.prisma.task.update({
       where: { id: taskId },
       data: {
@@ -151,10 +138,7 @@ export class TasksService {
       where: {
         status: TaskStatus.OPEN,
         dueDate: { not: null, lte: new Date(now + 24 * 3_600_000) },
-        OR: [
-          { remindedAt: null },
-          { remindedAt: { lt: new Date(now - 20 * 3_600_000) } },
-        ],
+        OR: [{ remindedAt: null }, { remindedAt: { lt: new Date(now - 20 * 3_600_000) } }],
         user: { isActive: true, telegramId: { not: null } },
       },
       include: {
