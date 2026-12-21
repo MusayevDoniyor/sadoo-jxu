@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Context, Markup, Telegraf, session } from 'telegraf';
 import { Update } from 'telegraf/types';
-import { TaskStatus, User } from '@prisma/client';
+import { Group, TaskStatus, User } from '@prisma/client';
 import { AuthService } from '../auth/auth.service';
 import { LessonsService } from '../lessons/lessons.service';
 import { FeatureLockedError, LimitReachedError, PlansService } from '../plans/plans.service';
@@ -15,6 +15,8 @@ import { TasksService } from '../tasks/tasks.service';
 import { DOCUMENT_TEMPLATES, DocSection, RenderedDoc } from '../ai/document-templates';
 import { DOC_TYPES, DocType, Lang, LANG_NAMES, LANGS, normalizeLang } from '../common/catalog';
 import { allLabels, t } from './i18n';
+import { GroupsService } from '../groups/groups.service';
+import { canCompleteTask, classifyGroupUpdate, COMMAND_DOC, GROUP_MENU, GroupCommand, isGroupChat, parseGroupCommand } from './group-logic';
 
 type BotSession = {
   chatLessonId?: string;
@@ -26,10 +28,13 @@ type BotSession = {
   /** Transient messages (menu taps, hints, menu screens) removed on the user's next message — keeps the chat short. */
   trash?: number[];
 };
-type BotContext = Context & { session: BotSession; state: { user: User; lang: Lang } };
+type BotContext = Context & { session: BotSession; state: { user: User; lang: Lang; /** Set for updates from a group chat (group mode). */ group?: Group } };
 const PROGRESS_FRAMES = ['▰▱▱▱▱', '▰▰▱▱▱', '▰▰▰▱▱', '▰▰▰▰▱', '▰▰▰▰▰', '▱▰▰▰▰', '▱▱▰▰▰', '▱▱▱▰▰', '▱▱▱▱▰', '▱▱▱▱▱'];
 
-type DeliveryInfo = { chatId: number; loadingMsgId?: number; interval?: NodeJS.Timeout };
+/** A material requested from a group: where to post the result and which document to draft automatically. */
+type GroupRequest = { groupId: string; docType?: DocType; sourceMsgId: number; dedupeKey: string };
+type DeliveryInfo = { chatId: number; loadingMsgId?: number; interval?: NodeJS.Timeout; group?: GroupRequest };
+type Attachment = { fileId: string; size: number; mime: string; name: string };
 
 const MAX_TG_FILE = 20 * 1024 * 1024;
 const MENU_KEYS = ['btn.new', 'btn.tasks', 'btn.history', 'btn.cabinet', 'btn.profile', 'btn.language', 'btn.help', 'btn.feedback'];
@@ -52,6 +57,8 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   private readonly deliveries = new Map<string, DeliveryInfo>();
   /** user:lesson:type keys of documents being generated — a double tap must not start a second (paid) AI call. */
   private readonly generating = new Set<string>();
+  /** chat:message:command of group requests in progress — the same message is not processed twice. */
+  private readonly groupRequests = new Set<string>();
   private settingsCache: { at: number; maintenance: boolean; botEnabled: boolean; registration: boolean } | null = null;
 
   constructor(
@@ -64,6 +71,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     private exportsService: ExportsService,
     private documents: DocumentsService,
     private tasks: TasksService,
+    private groups: GroupsService,
   ) {}
 
   // ------------------------------------------------------------------ lifecycle
@@ -75,6 +83,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     }
     this.bot = new Telegraf<BotContext>(token);
     this.bot.use(session<BotSession, BotContext>({ defaultSession: () => ({}) }));
+    this.bot.use((ctx, next) => this.groupGate(ctx, next));
     this.bot.use((ctx, next) => this.identify(ctx, next));
     this.bot.use((ctx, next) => this.housekeeping(ctx, next));
     this.registerHandlers(this.bot);
@@ -116,10 +125,19 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     return (['start', 'tasks', 'history', 'cabinet', 'profile', 'language', 'help', 'cancel'] as const).map(c => ({ command: c, description: t(lang, `cmd.${c}`) }));
   }
 
+  private groupCommands(lang: Lang) {
+    return GROUP_MENU.map(c => ({ command: c, description: t(lang, `gcmd.${c}`) }));
+  }
+
   /** Uzbek is the default menu for everyone; a user's own language choice is applied per chat (see the `lang:` action). */
   private async registerCommands() {
     const tg = this.bot!.telegram;
-    await Promise.all([tg.setMyCommands(this.commands('uz')), tg.deleteMyCommands({ language_code: 'ru' }), tg.deleteMyCommands({ language_code: 'en' })]).catch(err =>
+    await Promise.all([
+      tg.setMyCommands(this.commands('uz')),
+      tg.deleteMyCommands({ language_code: 'ru' }),
+      tg.deleteMyCommands({ language_code: 'en' }),
+      tg.setMyCommands(this.groupCommands('uz'), { scope: { type: 'all_group_chats' } }),
+    ]).catch(err =>
       this.logger.warn(`setMyCommands failed: ${err instanceof Error ? err.message : err}`),
     );
   }
@@ -137,13 +155,15 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     const from = ctx.from;
     if (!from || from.is_bot) return;
     const settings = await this.systemSettings();
+    // In a group the bot does not post status notices for everyone to see; it only answers the button press.
+    const notice = (text: string) => (ctx.state.group ? ctx.answerCbQuery(text).catch(() => {}) : ctx.reply(text).catch(() => {}));
     if (settings.maintenance || !settings.botEnabled) {
-      await ctx.reply(t('uz', 'maintenance')).catch(() => {});
+      await notice(t('uz', 'maintenance'));
       return;
     }
     const exists = await this.prisma.user.findUnique({ where: { telegramId: BigInt(from.id) }, select: { id: true } });
     if (!exists && !settings.registration) {
-      await ctx.reply(t('uz', 'maintenance')).catch(() => {});
+      await notice(t('uz', 'maintenance'));
       return;
     }
     // Telegraf sets ctx.startPayload only inside bot.start(), which runs after this middleware — parse it here.
@@ -158,11 +178,12 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     });
     const lang = normalizeLang(user.language);
     if (!user.isActive) {
-      await ctx.reply(t(lang, 'blocked')).catch(() => {});
+      await notice(t(lang, 'blocked'));
       return;
     }
     ctx.state.user = user;
     ctx.state.lang = lang;
+    if (ctx.state.group) void this.groups.touchMember(ctx.state.group.id, user.id).catch(() => {});
     return next();
   }
 
@@ -173,7 +194,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
    */
   private async housekeeping(ctx: BotContext, next: () => Promise<void>) {
     const msg = ctx.message as { message_id: number; text?: string } | undefined;
-    if (!msg || !ctx.chat) return next();
+    if (!msg || !ctx.chat || ctx.state.group) return next(); // never delete other people's messages in a group
     const chatId = ctx.chat.id;
     const old = ctx.session.trash ?? [];
     ctx.session.trash = [];
@@ -299,6 +320,10 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
 
   // ------------------------------------------------------------------ handlers
   private registerHandlers(bot: Telegraf<BotContext>) {
+    // Group updates that passed the gate never reach the private-chat handlers below.
+    bot.use((ctx, next) => (ctx.state.group ? this.handleGroup(ctx) : next()));
+    bot.command(['bayonnoma', 'hujjat', 'sozlamalar'], ctx => this.eph(ctx, t(ctx.state.lang, 'g.private_only')));
+    bot.command('yordam', ctx => this.eph(ctx, t(ctx.state.lang, 'help'), { parse_mode: 'HTML' }));
     bot.start(ctx => this.welcome(ctx));
     bot.help(ctx => this.eph(ctx, t(ctx.state.lang, 'help'), { parse_mode: 'HTML' }));
     bot.command(['tasks', 'topshiriqlar'], ctx => this.showTasks(ctx));
@@ -376,31 +401,39 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** The file of a Telegram message (voice, audio, video, video note, document or photo), or null. */
+  private attachmentOf(m: any): Attachment | null {
+    if (!m) return null;
+    const a = m.voice || m.audio || m.video || m.video_note || m.document || m.photo?.at(-1);
+    if (!a?.file_id) return null;
+    const mime =
+      m.document?.mime_type ||
+      (m.photo ? 'image/jpeg' : m.voice ? 'audio/ogg' : m.video || m.video_note ? m.video?.mime_type || 'video/mp4' : m.audio?.mime_type || 'audio/mpeg');
+    const name =
+      m.document?.file_name || m.audio?.file_name || m.video?.file_name || (m.photo ? 'Rasm.jpg' : m.video || m.video_note ? 'Video.mp4' : m.voice ? 'Ovozli_xabar.ogg' : 'Audio.mp3');
+    return { fileId: a.file_id, size: a.file_size || 0, mime, name };
+  }
+
+  private async download(ctx: any, attachment: Attachment) {
+    const link = await ctx.telegram.getFileLink(attachment.fileId);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60_000);
+    const response = await fetch(link.href, { signal: controller.signal }).finally(() => clearTimeout(timeout));
+    if (!response.ok) throw new Error('Telegram download failed');
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return { buffer, originalname: attachment.name, mimetype: attachment.mime, size: buffer.length } as Express.Multer.File;
+  }
+
   private async handleMedia(ctx: any) {
     const { user, lang } = ctx.state as { user: User; lang: Lang };
-    const m = ctx.message;
-    const attachment = m.voice || m.audio || m.video || m.video_note || m.document || m.photo?.at(-1);
-    if (!attachment?.file_id) return;
-    if ((attachment.file_size || 0) > MAX_TG_FILE) return ctx.reply(t(lang, 'media.too_big'), { parse_mode: 'HTML' });
+    const attachment = this.attachmentOf(ctx.message);
+    if (!attachment) return;
+    if (attachment.size > MAX_TG_FILE) return ctx.reply(t(lang, 'media.too_big'), { parse_mode: 'HTML' });
 
     let progress: Awaited<ReturnType<BotService['startProgress']>> | undefined;
     try {
       progress = await this.startProgress(ctx, t(lang, 'media.received'));
-
-      const link = await ctx.telegram.getFileLink(attachment.file_id);
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 60_000);
-      const response = await fetch(link.href, { signal: controller.signal }).finally(() => clearTimeout(timeout));
-      if (!response.ok) throw new Error('Telegram download failed');
-      const buffer = Buffer.from(await response.arrayBuffer());
-
-      const mime =
-        m.document?.mime_type ||
-        (m.photo ? 'image/jpeg' : m.voice ? 'audio/ogg' : m.video || m.video_note ? m.video?.mime_type || 'video/mp4' : m.audio?.mime_type || 'audio/mpeg');
-      const originalname =
-        m.document?.file_name || m.audio?.file_name || m.video?.file_name || (m.photo ? 'Rasm.jpg' : m.video || m.video_note ? 'Video.mp4' : m.voice ? 'Ovozli_xabar.ogg' : 'Audio.mp3');
-
-      const lesson = await this.lessons.createUpload(user.id, { buffer, originalname, mimetype: mime, size: buffer.length } as Express.Multer.File);
+      const lesson = await this.lessons.createUpload(user.id, await this.download(ctx, attachment));
       this.deliveries.set(lesson.id, { chatId: ctx.chat.id, loadingMsgId: progress.msgId, interval: progress.interval });
     } catch (err) {
       await progress?.stop();
@@ -760,13 +793,386 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     return ctx.editMessageText(text, { parse_mode: 'HTML', ...keyboard }).catch(() => ctx.reply(text, { parse_mode: 'HTML', ...keyboard }));
   }
 
+  // ------------------------------------------------------------------ group mode
+  /**
+   * Runs before `identify`. In a group or supergroup the bot handles only its own commands, its buttons and
+   * membership changes; ordinary chatter is dropped here, so it is never stored, charged or answered.
+   */
+  private async groupGate(ctx: BotContext, next: () => Promise<void>) {
+    const chat = ctx.chat as { id: number; type: string; title?: string } | undefined;
+    if (!chat || !isGroupChat(chat.type)) return next();
+    const kind = classifyGroupUpdate(ctx.update as never, ctx.botInfo?.username);
+    if (kind === 'ignore') return;
+    if (kind === 'membership') return this.onMembership(ctx);
+    if (kind === 'migration') {
+      await this.groups.migrate(chat.id, (ctx.message as { migrate_to_chat_id: number }).migrate_to_chat_id).catch(() => {});
+      return;
+    }
+    // A group the bot joined before group mode existed is registered on its first command.
+    const group = (await this.groups.findByChat(chat.id)) ?? (await this.groups.upsert(chat.id, chat.title ?? 'Guruh'));
+    if (!group.isActive) {
+      if (kind === 'callback') await ctx.answerCbQuery().catch(() => {});
+      return;
+    }
+    if (!group.botPresent) await this.groups.upsert(chat.id, chat.title ?? group.title);
+    ctx.state.group = group;
+    return next();
+  }
+
+  /** The bot was added to or removed from a group. */
+  private async onMembership(ctx: BotContext) {
+    const upd = (ctx.update as { my_chat_member?: { chat: { id: number; title?: string }; from: { id: number }; old_chat_member: { status: string }; new_chat_member: { status: string } } }).my_chat_member;
+    if (!upd) return;
+    const now = upd.new_chat_member.status;
+    if (now === 'left' || now === 'kicked') {
+      await this.groups.markRemoved(upd.chat.id).catch(() => {});
+      return;
+    }
+    const adder = await this.prisma.user.findUnique({ where: { telegramId: BigInt(upd.from.id) }, select: { id: true } });
+    const group = await this.groups.upsert(upd.chat.id, upd.chat.title ?? 'Guruh', adder?.id);
+    if (adder) await this.groups.touchMember(group.id, adder.id).catch(() => {});
+    const wasOut = ['left', 'kicked'].includes(upd.old_chat_member.status);
+    if (wasOut && group.isActive) {
+      const lang = normalizeLang(group.language);
+      await ctx.telegram.sendMessage(upd.chat.id, `${t(lang, 'g.hello', { title: this.esc(group.title) })}\n\n${t(lang, 'g.help')}`, { parse_mode: 'HTML' }).catch(() => {});
+    }
+  }
+
+  private async isGroupAdmin(ctx: any) {
+    const m = await ctx.telegram.getChatMember(ctx.chat.id, ctx.from.id).catch(() => null);
+    return m?.status === 'creator' || m?.status === 'administrator';
+  }
+
+  private displayName(u: { fullName?: string | null; telegramUsername?: string | null } | null | undefined) {
+    return this.esc(u?.fullName || (u?.telegramUsername ? `@${u.telegramUsername}` : '—'));
+  }
+
+  private async handleGroup(ctx: any) {
+    if (ctx.callbackQuery) return this.handleGroupAction(ctx);
+    const group: Group = ctx.state.group;
+    const glang = normalizeLang(group.language);
+    const cmd = parseGroupCommand(ctx.message?.text, ctx.botInfo?.username) as GroupCommand;
+    const reply = (text: string, extra: object = {}) => ctx.reply(text, { parse_mode: 'HTML', reply_parameters: { message_id: ctx.message.message_id, allow_sending_without_reply: true }, ...extra });
+    try {
+      switch (cmd) {
+        case 'yordam':
+          return reply(t(glang, 'g.help'));
+        case 'topshiriqlar':
+          return this.showGroupTasks(ctx, false);
+        case 'sozlamalar':
+          if (!(await this.isGroupAdmin(ctx))) return reply(t(glang, 'g.settings_admins'));
+          return ctx.reply(this.groupSettingsText(group), { parse_mode: 'HTML', ...this.groupSettingsKeyboard(group) });
+        case 'bayonnoma':
+        case 'hujjat':
+          return this.startGroupRequest(ctx, group, cmd, reply);
+      }
+    } catch (err) {
+      return this.replyError(ctx, err);
+    }
+  }
+
+  /** /bayonnoma or /hujjat sent as a reply: the replied message becomes the requester's material. */
+  private async startGroupRequest(ctx: any, group: Group, cmd: GroupCommand, reply: (text: string, extra?: object) => Promise<unknown>) {
+    const { user, lang } = ctx.state as { user: User; lang: Lang };
+    const glang = normalizeLang(group.language);
+    if (group.whoCanUse === 'admins' && !(await this.isGroupAdmin(ctx))) return reply(t(glang, 'g.admins_only'));
+    const source = ctx.message.reply_to_message;
+    if (!source || source.from?.id === ctx.botInfo?.id) return reply(t(glang, 'g.need_reply'));
+    const attachment = this.attachmentOf(source);
+    const text: string = (source.text || source.caption || '').trim();
+    if (!attachment && text.length < 40) return reply(t(glang, 'g.no_media'));
+    if (attachment && attachment.size > MAX_TG_FILE) return reply(t(lang, 'media.too_big'));
+    const dedupeKey = `${ctx.chat.id}:${source.message_id}:${cmd}`;
+    if (this.groupRequests.has(dedupeKey)) return;
+    this.groupRequests.add(dedupeKey);
+
+    let progress: Awaited<ReturnType<BotService['startProgress']>> | undefined;
+    try {
+      progress = await this.startProgress(ctx, t(glang, 'media.received'));
+      const lesson = attachment
+        ? await this.lessons.createUpload(user.id, await this.download(ctx, attachment), group.id)
+        : await this.lessons.createTextLesson(user.id, text.split('\n')[0].slice(0, 60), text, undefined, group.id);
+      this.deliveries.set(lesson.id, {
+        chatId: ctx.chat.id,
+        loadingMsgId: progress.msgId,
+        interval: progress.interval,
+        group: { groupId: group.id, docType: COMMAND_DOC[cmd], sourceMsgId: source.message_id, dedupeKey },
+      });
+    } catch (err) {
+      this.groupRequests.delete(dedupeKey);
+      await progress?.stop();
+      return this.replyError(ctx, err);
+    }
+  }
+
+  /** Processing of a group request finished: draft the document right away, or let the requester pick one. */
+  private async deliverGroupResult(lesson: { id: string; userId: string; analysis: unknown; rawTranscript: string | null }, d: DeliveryInfo & { group: GroupRequest }) {
+    const tg = this.bot!.telegram;
+    if (d.loadingMsgId) await tg.deleteMessage(d.chatId, d.loadingMsgId).catch(() => {});
+    const [group, user] = await Promise.all([
+      this.prisma.group.findUnique({ where: { id: d.group.groupId } }),
+      this.prisma.user.findUnique({ where: { id: lesson.userId } }),
+    ]);
+    if (!group || !user) return;
+    const glang = normalizeLang(group.language);
+    const replyTo = { reply_parameters: { message_id: d.group.sourceMsgId, allow_sending_without_reply: true } };
+    const a = (lesson.analysis ?? {}) as any;
+    const transcript = String(a.transcript || lesson.rawTranscript || '').trim();
+    if (!transcript || transcript === '[NO_SPEECH]') {
+      await tg.sendMessage(d.chatId, t(glang, 'result.empty'), { parse_mode: 'HTML', ...replyTo });
+      return;
+    }
+    if (d.group.docType) return this.groupGenerateDoc(group, user, lesson.id, d.group.docType, d.group.sourceMsgId);
+    const summary = a.executiveSummary ? `\n\n${this.esc(String(a.executiveSummary).slice(0, 600))}` : '';
+    const rows = DOC_TYPES.map(type => [Markup.button.callback(`${DOCUMENT_TEMPLATES[type].emoji} ${DOCUMENT_TEMPLATES[type].name[glang]}`, `gdoc:${type}:${lesson.id}`)]);
+    await tg.sendMessage(d.chatId, `${t(glang, 'g.pick_doc', { who: this.displayName(user) })}${summary}`, { parse_mode: 'HTML', ...replyTo, ...Markup.inlineKeyboard(rows) });
+  }
+
+  /**
+   * Drafts a document for a group request. The group sees a short notice with the extracted tasks; the document
+   * itself goes to the requester's private chat (or into the group when the group chose so).
+   */
+  private async groupGenerateDoc(group: Group, user: User, lessonId: string, type: DocType, replyToMsgId?: number) {
+    const tg = this.bot!.telegram;
+    const chatId = Number(group.chatId);
+    const glang = normalizeLang(group.language);
+    const tpl = DOCUMENT_TEMPLATES[type];
+    const key = `${user.id}:${lessonId}:${type}`;
+    if (!tpl || this.generating.has(key)) return;
+    this.generating.add(key);
+    const replyTo = replyToMsgId ? { reply_parameters: { message_id: replyToMsgId, allow_sending_without_reply: true } } : {};
+    const wait = await tg.sendMessage(chatId, t(glang, 'doc.generating', { name: tpl.name[glang] }), { parse_mode: 'HTML', ...replyTo }).catch(() => null);
+    try {
+      const result = await this.documents.generate(user.id, lessonId, type);
+      const tasks = await this.tasks.listByLesson(lessonId);
+      const lines = [t(glang, 'g.doc_ready', { name: tpl.name[glang], who: this.displayName(user) })];
+      if (tasks.length) {
+        lines.push('', t(glang, 'g.tasks_title', { n: tasks.length }));
+        tasks.slice(0, 15).forEach((task, i) => {
+          const due = task.dueDate ? task.dueDate.toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' }) : task.dueText;
+          const who = task.assignee ? this.displayName(task.assignee) : `<i>${t(glang, 'g.unassigned')}</i>`;
+          lines.push(`<b>${i + 1}.</b> ${this.esc(task.title)}\n   👤 ${who}${due ? ` · ${t(glang, 'tasks.due')}: ${this.esc(due)}` : ''}`);
+        });
+      }
+
+      const ulang = normalizeLang(user.language);
+      const chunks = this.renderCard(result.rendered, ulang);
+      chunks[chunks.length - 1] += `\n\n${t(ulang, 'doc.disclaimer')}`;
+      let dmFailed = false;
+      if (group.deliverDocs === 'group') {
+        lines.push('', t(glang, 'g.doc_in_group'));
+      } else {
+        try {
+          await this.sendDocToPrivate(user, lessonId, type, result.tasksCreated > 0, chunks);
+          lines.push('', t(glang, 'g.doc_sent_dm'));
+        } catch {
+          dmFailed = true;
+          lines.push('', t(glang, 'g.dm_failed', { who: this.displayName(user) }));
+        }
+      }
+      const buttons = [];
+      if (dmFailed) {
+        const me = this.bot!.botInfo?.username ?? process.env.BOT_USERNAME;
+        buttons.push([Markup.button.url(t(glang, 'g.open_bot'), `https://t.me/${me}?start=group`), Markup.button.callback(t(glang, 'g.resend'), `gresend:${type}:${lessonId}`)]);
+      }
+      if (tasks.length) buttons.push([Markup.button.callback(t(glang, 'g.tasks_btn'), 'gtasks')]);
+      await tg.sendMessage(chatId, lines.join('\n').slice(0, 4000), { parse_mode: 'HTML', ...replyTo, ...Markup.inlineKeyboard(buttons) });
+      if (group.deliverDocs === 'group') {
+        const file = await this.exportsService.exportDocument(user.id, lessonId, type, 'DOCX');
+        await tg.sendDocument(chatId, { source: file.content, filename: file.filename });
+      }
+      await this.notifyAssignees(group, user.id, tasks);
+    } catch (err) {
+      await this.groupError(chatId, glang, err, type, replyTo);
+    } finally {
+      this.generating.delete(key);
+      if (wait) await tg.deleteMessage(chatId, wait.message_id).catch(() => {});
+    }
+  }
+
+  /** The document card with DOCX/PDF buttons, in the requester's private chat. Throws if the bot cannot write there. */
+  private async sendDocToPrivate(user: User, lessonId: string, type: DocType, hasTasks: boolean, chunks?: string[]) {
+    const tg = this.bot!.telegram;
+    const ulang = normalizeLang(user.language);
+    if (!user.telegramId) throw new Error('no private chat');
+    if (!chunks) {
+      const doc = await this.documents.load(user.id, lessonId, type);
+      if (!doc) throw new Error('document not found');
+      chunks = this.renderCard(doc.rendered, ulang);
+      chunks[chunks.length - 1] += `\n\n${t(ulang, 'doc.disclaimer')}`;
+    }
+    chunks[0] = `${t(ulang, 'doc.ready', { name: DOCUMENT_TEMPLATES[type].name[ulang], tasks: 0 })}\n\n${chunks[0]}`;
+    for (const [i, chunk] of chunks.entries()) {
+      await tg.sendMessage(Number(user.telegramId), chunk.slice(0, 4096), { parse_mode: 'HTML', ...(i === chunks.length - 1 ? this.docActions(ulang, type, lessonId, hasTasks) : {}) });
+    }
+  }
+
+  /** Tells each matched assignee (other than the requester) about the task in a private message, if they started the bot. */
+  private async notifyAssignees(group: Group, requesterId: string, tasks: Awaited<ReturnType<TasksService['listByLesson']>>) {
+    for (const task of tasks) {
+      const a = task.assignee;
+      if (!a?.telegramId || a.id === requesterId) continue;
+      const lang = normalizeLang(a.language);
+      const due = task.dueDate ? task.dueDate.toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' }) : task.dueText;
+      await this.bot!.telegram
+        .sendMessage(Number(a.telegramId), t(lang, 'g.assigned_dm', { group: this.esc(group.title), title: this.esc(task.title), due: due ? `${t(lang, 'tasks.due')}: ${this.esc(due)}` : '' }), {
+          parse_mode: 'HTML',
+          ...Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'tasks.mark_done'), `task:done:${task.id}`)]]),
+        })
+        .catch(() => {});
+    }
+  }
+
+  private async groupError(chatId: number, glang: Lang, err: unknown, type: DocType, replyTo: object) {
+    const tg = this.bot!.telegram;
+    let text: string;
+    if (err instanceof NotApplicableError) text = t(glang, 'doc.not_applicable', { name: DOCUMENT_TEMPLATES[type]?.name[glang] ?? type });
+    else if (err instanceof LimitReachedError) text = t(glang, 'limit', { resource: t(glang, `res.${err.resource}`) });
+    else if (err instanceof FeatureLockedError) {
+      const f = err.feature;
+      text = t(glang, 'locked', { feature: f.startsWith('doc:') ? DOCUMENT_TEMPLATES[f.slice(4) as DocType]?.name[glang] ?? f : FEATURE_NAMES[f]?.[glang] ?? f });
+    } else {
+      this.logger.error(`Group document failed: ${err instanceof Error ? err.message : err}`);
+      text = t(glang, 'error');
+    }
+    await tg.sendMessage(chatId, text, { parse_mode: 'HTML', ...replyTo }).catch(() => {});
+  }
+
+  private async showGroupTasks(ctx: any, edit: boolean) {
+    const group: Group = ctx.state.group;
+    const glang = normalizeLang(group.language);
+    const list = await this.tasks.listGroupOpen(group.id);
+    if (!list.length) return edit ? ctx.editMessageText(t(glang, 'g.tasks_empty')).catch(() => {}) : ctx.reply(t(glang, 'g.tasks_empty'));
+    const now = Date.now();
+    const lines = [t(glang, 'g.tasks_title', { n: list.length }), ''];
+    const buttons: ReturnType<typeof Markup.button.callback>[] = [];
+    list.slice(0, 15).forEach((task, i) => {
+      const due = task.dueDate ? task.dueDate.toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' }) : task.dueText;
+      const overdue = task.dueDate && task.dueDate.getTime() < now ? ` ${t(glang, 'tasks.overdue')}` : '';
+      const who = task.assignee ? this.displayName(task.assignee) : `<i>${t(glang, 'g.unassigned')}</i>`;
+      lines.push(`<b>${i + 1}.</b> ${this.esc(task.title)}`, `   👤 ${who}${due ? ` · ${t(glang, 'tasks.due')}: ${this.esc(due)}${overdue}` : ''}`);
+      buttons.push(Markup.button.callback(`✅ ${i + 1}`, `gtask:done:${task.id}`));
+      if (!task.assigneeId) buttons.push(Markup.button.callback(`🙋 ${i + 1}`, `gtask:claim:${task.id}`));
+    });
+    lines.push('', t(glang, 'g.tasks_hint'));
+    const rows: (typeof buttons)[] = [];
+    for (let i = 0; i < buttons.length; i += 4) rows.push(buttons.slice(i, i + 4));
+    const text = lines.join('\n').slice(0, 4000);
+    const extra = { parse_mode: 'HTML', ...Markup.inlineKeyboard(rows) };
+    return edit ? ctx.editMessageText(text, extra).catch(() => {}) : ctx.reply(text, extra);
+  }
+
+  private groupSettingsText(group: Group) {
+    const l = normalizeLang(group.language);
+    return t(l, 'g.settings', {
+      lang: LANG_NAMES[l],
+      deliver: t(l, `g.deliver.${group.deliverDocs === 'group' ? 'group' : 'private'}`),
+      who: t(l, `g.who.${group.whoCanUse === 'admins' ? 'admins' : 'all'}`),
+      rem: t(l, group.groupReminders ? 'g.on' : 'g.off'),
+    });
+  }
+
+  private groupSettingsKeyboard(group: Group) {
+    const l = normalizeLang(group.language);
+    return Markup.inlineKeyboard([
+      LANGS.map(code => Markup.button.callback(`${code === l ? '✓ ' : ''}${FLAGS[code]} ${LANG_NAMES[code]}`, `gset:lang:${code}`)),
+      [Markup.button.callback(t(l, 'g.btn.deliver', { v: t(l, `g.deliver.${group.deliverDocs === 'group' ? 'group' : 'private'}`) }), 'gset:deliver')],
+      [Markup.button.callback(t(l, 'g.btn.who', { v: t(l, `g.who.${group.whoCanUse === 'admins' ? 'admins' : 'all'}`) }), 'gset:who')],
+      [Markup.button.callback(t(l, 'g.btn.rem', { v: t(l, group.groupReminders ? 'g.on' : 'g.off') }), 'gset:rem')],
+      [Markup.button.callback(t(l, 'a.close'), 'gclose')],
+    ]);
+  }
+
+  /** Buttons pressed in a group. Each action checks who may press it; refusals are shown as a popup only to that person. */
+  private async handleGroupAction(ctx: any) {
+    const data: string = ctx.callbackQuery?.data ?? '';
+    const { user } = ctx.state as { user: User; lang: Lang };
+    let group: Group = ctx.state.group;
+    const glang = normalizeLang(group.language);
+    const alert = (text: string) => ctx.answerCbQuery(text, { show_alert: true }).catch(() => {});
+    const parts = data.split(':');
+    try {
+      switch (parts[0]) {
+        case 'gclose':
+          if (!(await this.isGroupAdmin(ctx))) return alert(t(glang, 'g.settings_admins'));
+          await ctx.answerCbQuery().catch(() => {});
+          return ctx.deleteMessage().catch(() => {});
+        case 'gtasks':
+          await ctx.answerCbQuery().catch(() => {});
+          return this.showGroupTasks(ctx, false);
+        case 'gdoc': {
+          const lesson = await this.prisma.lesson.findUnique({ where: { id: parts[2] }, select: { userId: true, groupId: true } });
+          if (!lesson || lesson.groupId !== group.id) return alert(t(glang, 'not_found'));
+          if (lesson.userId !== user.id) return alert(t(glang, 'g.owner_only'));
+          await ctx.answerCbQuery().catch(() => {});
+          await ctx.editMessageReplyMarkup(undefined).catch(() => {});
+          return this.groupGenerateDoc(group, user, parts[2], parts[1] as DocType, ctx.callbackQuery.message?.message_id);
+        }
+        case 'gresend': {
+          const lesson = await this.prisma.lesson.findUnique({ where: { id: parts[2] }, select: { userId: true, groupId: true } });
+          if (!lesson || lesson.groupId !== group.id) return alert(t(glang, 'not_found'));
+          if (lesson.userId !== user.id) return alert(t(glang, 'g.owner_only'));
+          try {
+            const hasTasks = (await this.tasks.listByLesson(parts[2])).length > 0;
+            await this.sendDocToPrivate(user, parts[2], parts[1] as DocType, hasTasks);
+            return alert(t(glang, 'g.resent'));
+          } catch {
+            return alert(t(glang, 'g.dm_failed_alert'));
+          }
+        }
+        case 'gtask': {
+          const task = await this.tasks.findById(parts[2]);
+          if (!task || task.groupId !== group.id || task.status !== TaskStatus.OPEN) {
+            await alert(t(glang, 'not_found'));
+            return this.showGroupTasks(ctx, true);
+          }
+          if (parts[1] === 'claim') {
+            const ok = await this.tasks.claim(task.id, user.id);
+            await alert(t(glang, ok ? 'g.claimed' : 'g.claim_taken'));
+            return this.showGroupTasks(ctx, true);
+          }
+          const own = task.userId === user.id || task.assigneeId === user.id;
+          if (!canCompleteTask(task, user.id, own ? false : await this.isGroupAdmin(ctx))) return alert(t(glang, 'g.task_forbidden'));
+          await this.tasks.complete(task.id);
+          await ctx.answerCbQuery(t(glang, 'tasks.done')).catch(() => {});
+          // A reminder message is replaced by the confirmation; the task list is refreshed in place.
+          const isList = String(ctx.callbackQuery.message?.text ?? '').includes('\n1.');
+          return isList ? this.showGroupTasks(ctx, true) : ctx.editMessageText(`${t(glang, 'tasks.done')}\n\n${this.esc(task.title)}`).catch(() => {});
+        }
+        case 'gset': {
+          if (!(await this.isGroupAdmin(ctx))) return alert(t(glang, 'g.settings_admins'));
+          const patch =
+            parts[1] === 'lang'
+              ? { language: normalizeLang(parts[2]) }
+              : parts[1] === 'deliver'
+                ? { deliverDocs: group.deliverDocs === 'group' ? 'private' : 'group' }
+                : parts[1] === 'who'
+                  ? { whoCanUse: group.whoCanUse === 'admins' ? 'all' : 'admins' }
+                  : { groupReminders: !group.groupReminders };
+          group = await this.groups.updateSettings(group.id, patch);
+          if (parts[1] === 'lang') await ctx.telegram.setMyCommands(this.groupCommands(normalizeLang(group.language)), { scope: { type: 'chat', chat_id: ctx.chat.id } }).catch(() => {});
+          await ctx.answerCbQuery(t(normalizeLang(group.language), 'g.saved')).catch(() => {});
+          return ctx.editMessageText(this.groupSettingsText(group), { parse_mode: 'HTML', ...this.groupSettingsKeyboard(group) }).catch(() => {});
+        }
+        default:
+          // Buttons of private-chat screens are not used in groups.
+          return ctx.answerCbQuery().catch(() => {});
+      }
+    } catch (err) {
+      this.logger.error(`Group action failed: ${err instanceof Error ? err.message : err}`);
+      return alert(t(glang, 'error'));
+    }
+  }
+
   // ------------------------------------------------------------------ delivery + reminders
   private async deliverResult(lessonId: string) {
     const delivery = this.deliveries.get(lessonId);
     if (delivery?.interval) clearInterval(delivery.interval);
     this.deliveries.delete(lessonId);
+    if (delivery?.group) this.groupRequests.delete(delivery.group.dedupeKey);
     const lesson = await this.lessons.getForDelivery(lessonId).catch(() => null);
     if (!lesson || !this.bot) return;
+    if (delivery?.group) return this.deliverGroupResult(lesson, delivery as DeliveryInfo & { group: GroupRequest });
     const user = await this.prisma.user.findUnique({ where: { id: lesson.userId } });
     const chatId = delivery?.chatId ?? (user?.telegramId ? Number(user.telegramId) : null);
     if (!chatId || !user) return;
@@ -804,6 +1210,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     const delivery = this.deliveries.get(lessonId);
     if (delivery?.interval) clearInterval(delivery.interval);
     this.deliveries.delete(lessonId);
+    if (delivery?.group) this.groupRequests.delete(delivery.group.dedupeKey);
     const lesson = await this.lessons.getForDelivery(lessonId).catch(() => null);
     const user = lesson ? await this.prisma.user.findUnique({ where: { id: lesson.userId } }) : null;
     const chatId = delivery?.chatId ?? (user?.telegramId ? Number(user.telegramId) : null);
@@ -842,15 +1249,33 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     const due = await this.tasks.dueForReminder().catch(() => []);
     const sent: string[] = [];
     for (const task of due) {
-      const lang = normalizeLang(task.user.language);
       const when = task.dueDate ? task.dueDate.toLocaleDateString('ru-RU', { timeZone: 'Asia/Tashkent' }) : task.dueText ?? '';
+      // A group task reminds its assignee (else its creator) privately, and the group too if the group wants it.
+      const person = task.assignee?.isActive && task.assignee.telegramId ? task.assignee : task.user;
+      const lang = normalizeLang(person.language);
       const text = t(lang, 'tasks.reminder', { title: this.esc(task.title), due: `${t(lang, 'tasks.due')}: ${this.esc(when)}${task.owner ? ` · ${t(lang, 'tasks.owner')}: ${this.esc(task.owner)}` : ''}` });
+      let ok = false;
       try {
-        await this.bot.telegram.sendMessage(Number(task.user.telegramId), text, { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'tasks.mark_done'), `task:done:${task.id}`)]]) });
-        sent.push(task.id);
+        await this.bot.telegram.sendMessage(Number(person.telegramId), text, { parse_mode: 'HTML', ...Markup.inlineKeyboard([[Markup.button.callback(t(lang, 'tasks.mark_done'), `task:done:${task.id}`)]]) });
+        ok = true;
       } catch (err) {
         this.logger.warn(`Reminder ${task.id} failed: ${err instanceof Error ? err.message : err}`);
       }
+      const g = task.group;
+      if (g && g.isActive && g.botPresent && g.groupReminders) {
+        const glang = normalizeLang(g.language);
+        const who = task.assignee ? this.esc(task.assignee.fullName || (task.assignee.telegramUsername ? `@${task.assignee.telegramUsername}` : '')) : '';
+        try {
+          await this.bot.telegram.sendMessage(Number(g.chatId), t(glang, 'g.reminder', { title: this.esc(task.title), due: `${t(glang, 'tasks.due')}: ${this.esc(when)}`, who }), {
+            parse_mode: 'HTML',
+            ...Markup.inlineKeyboard([[Markup.button.callback(t(glang, 'tasks.mark_done'), `gtask:done:${task.id}`)]]),
+          });
+          ok = true;
+        } catch (err) {
+          this.logger.warn(`Group reminder ${task.id} failed: ${err instanceof Error ? err.message : err}`);
+        }
+      }
+      if (ok) sent.push(task.id);
     }
     if (sent.length) await this.tasks.markReminded(sent);
   }

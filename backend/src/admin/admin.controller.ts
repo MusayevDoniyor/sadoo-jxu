@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuard
 import { Admin } from '@prisma/client';
 import { AdminService } from './admin.service';
 import { AdminAuthGuard, RequirePermissions } from '../auth/admin-auth.guard';
-import { AssignPlanDto, BroadcastDto, CreateAdminDto, PlanDto, SettingsDto, UpdateAdminDto, UpdateTaskDto, UpdateUserDto } from './admin.dto';
+import { AssignPlanDto, BroadcastDto, CreateAdminDto, PlanDto, SettingsDto, UpdateAdminDto, UpdateGroupDto, UpdateTaskDto, UpdateUserDto } from './admin.dto';
 
 type Req = { admin: Admin };
 
@@ -23,6 +23,9 @@ export class AdminController {
   @RequirePermissions('users.manage') @Patch('users/:id') updateUser(@Req() req: Req, @Param('id') id: string, @Body() dto: UpdateUserDto) { return this.admin.updateUser(req.admin, id, dto); }
   @RequirePermissions('users.manage') @Delete('users/:id') deleteUser(@Req() req: Req, @Param('id') id: string) { return this.admin.deleteUser(req.admin, id); }
   @RequirePermissions('users.manage') @Post('users/:id/assign-plan') assignPlan(@Req() req: Req, @Param('id') id: string, @Body() dto: AssignPlanDto) { return this.admin.assignPlan(req.admin, id, dto); }
+
+  @RequirePermissions('users.view') @Get('groups') groups() { return this.admin.groups(); }
+  @RequirePermissions('users.manage') @Patch('groups/:id') updateGroup(@Req() req: Req, @Param('id') id: string, @Body() dto: UpdateGroupDto) { return this.admin.updateGroup(req.admin, id, dto); }
 
   @RequirePermissions('plans.manage') @Get('plans') plans() { return this.admin.plans(); }
   @RequirePermissions('plans.manage') @Post('plans') createPlan(@Req() req: Req, @Body() dto: PlanDto) { return this.admin.createPlan(req.admin, dto); }

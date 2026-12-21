@@ -4,4 +4,5 @@ import { AdminService } from './admin.service';
 import { AuthModule } from '../auth/auth.module';
 import { StorageModule } from '../storage/storage.module';
 import { BotModule } from '../bot/bot.module';
-@Module({ imports: [AuthModule, StorageModule, BotModule], controllers: [AdminController], providers: [AdminService] }) export class AdminModule {}
+import { GroupsModule } from '../groups/groups.module';
+@Module({ imports: [AuthModule, StorageModule, BotModule, GroupsModule], controllers: [AdminController], providers: [AdminService] }) export class AdminModule {}

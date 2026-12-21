@@ -7,9 +7,10 @@ import { PlansModule } from '../plans/plans.module';
 import { AiModule } from '../ai/ai.module';
 import { ExportsModule } from '../exports/exports.module';
 import { TasksModule } from '../tasks/tasks.module';
+import { GroupsModule } from '../groups/groups.module';
 
 @Module({
-  imports: [AuthModule, LessonsModule, PlansModule, AiModule, ExportsModule, TasksModule],
+  imports: [AuthModule, LessonsModule, PlansModule, AiModule, ExportsModule, TasksModule, GroupsModule],
   controllers: [BotController],
   providers: [BotService],
   exports: [BotService],

@@ -32,6 +32,10 @@ export class UpdateUserDto {
   @IsOptional() @IsIn(LANGS as unknown as string[]) language?: string;
 }
 
+export class UpdateGroupDto {
+  @IsBoolean() isActive!: boolean;
+}
+
 export class AssignPlanDto {
   @IsString() planSlug!: string;
   /** 0 = no expiry; omitted = plan default */

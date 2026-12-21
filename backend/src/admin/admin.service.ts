@@ -3,20 +3,32 @@ import { Admin, Prisma, TaskStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { BotService } from '../bot/bot.service';
+import { GroupsService } from '../groups/groups.service';
 import { hashPassword } from '../common/password';
 import { ADMIN_PERMISSION_LABELS, ADMIN_PERMISSIONS, DOC_TYPES, FEATURE_LABELS, FEATURES, LANGS } from '../common/catalog';
 import { DOCUMENT_TEMPLATES } from '../ai/document-templates';
-import { AssignPlanDto, BroadcastDto, CreateAdminDto, PlanDto, SettingsDto, UpdateAdminDto, UpdateTaskDto, UpdateUserDto } from './admin.dto';
+import { AssignPlanDto, BroadcastDto, CreateAdminDto, PlanDto, SettingsDto, UpdateAdminDto, UpdateGroupDto, UpdateTaskDto, UpdateUserDto } from './admin.dto';
 
 const PAGE = 25;
 const publicAdmin = (a: Admin) => ({ id: a.id, email: a.email, name: a.name, role: a.role, permissions: a.permissions, isActive: a.isActive, lastLoginAt: a.lastLoginAt, createdAt: a.createdAt });
 
 @Injectable()
 export class AdminService {
-  constructor(private prisma: PrismaService, private storage: StorageService, private bot: BotService) {}
+  constructor(private prisma: PrismaService, private storage: StorageService, private bot: BotService, private groupsService: GroupsService) {}
 
   private log(admin: Admin, action: string, entity: string, entityId?: string, details?: Prisma.InputJsonValue) {
     return this.prisma.activityLog.create({ data: { adminId: admin.id, action, entity, entityId, details } }).catch(() => null);
+  }
+
+  // ---------------------------------------------------------------- telegram groups
+  groups() {
+    return this.groupsService.list();
+  }
+
+  async updateGroup(admin: Admin, id: string, dto: UpdateGroupDto) {
+    const group = await this.groupsService.setActive(id, dto.isActive);
+    await this.log(admin, 'GROUP_UPDATED', 'GROUP', id, { title: group.title, isActive: dto.isActive });
+    return group;
   }
 
   me(admin: Admin) {

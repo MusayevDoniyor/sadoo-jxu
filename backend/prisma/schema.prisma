@@ -62,6 +62,8 @@ model User {
   transactions Transaction[]
   refreshTokens RefreshToken[]
   tasks Task[]
+  assignedTasks Task[] @relation("TaskAssignee")
+  groupMemberships GroupMember[]
   @@index([telegramId])
 }
 
@@ -122,7 +124,14 @@ model Task {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /** Set when the task comes from a material processed in a Telegram group. */
+  groupId String?
+  group Group? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  /** Group member the task was matched to (or who claimed it). */
+  assigneeId String?
+  assignee User? @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   @@index([userId, status])
+  @@index([groupId, status])
   @@index([dueDate])
 }
 
@@ -177,6 +186,8 @@ model Lesson {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId String?
+  group Group? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   @@index([userId, createdAt])
   @@index([status])
 }
@@ -229,4 +240,40 @@ model SystemSettings {
   mediaRetentionMonths Int @default(6)
   toggles Json?
   updatedAt DateTime @updatedAt
+}
+
+/** A Telegram group or supergroup the bot was added to (one department chat). */
+model Group {
+  id String @id @default(cuid())
+  /** Telegram chat id; supergroup ids (-100…) do not fit in Int. */
+  chatId BigInt @unique
+  title String
+  /** Admin switch from the panel: an inactive group is ignored by the bot. */
+  isActive Boolean @default(true)
+  /** The bot is currently a member (false after it was removed from the group). */
+  botPresent Boolean @default(true)
+  language String @default("uz")
+  /** "private": document files go to the requester's private chat; "group": posted in the group. */
+  deliverDocs String @default("private")
+  /** "all": any member can call the bot; "admins": only group administrators. */
+  whoCanUse String @default("all")
+  /** Deadline reminders of group tasks are also posted in the group. */
+  groupReminders Boolean @default(true)
+  addedById String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  members GroupMember[]
+  lessons Lesson[]
+  tasks Task[]
+}
+
+/** Group members the bot has seen (they called it or pressed a button) — used to assign tasks by name. */
+model GroupMember {
+  groupId String
+  userId String
+  lastSeenAt DateTime @default(now())
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([groupId, userId])
+  @@index([userId])
 }

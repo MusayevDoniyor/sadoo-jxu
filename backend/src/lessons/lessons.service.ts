@@ -48,12 +48,13 @@ export class LessonsService {
     }
   }
 
-  async createTextLesson(userId: string, title: string, text: string, sourceUrl?: string) {
+  async createTextLesson(userId: string, title: string, text: string, sourceUrl?: string, groupId?: string) {
     const kind = sourceUrl ? 'youtube' : 'media'; await this.plans.assertCapability(userId, kind, 1); await this.plans.consume(userId, kind, 1);
-    const lesson = await this.prisma.lesson.create({ data: { userId, title, mediaType: sourceUrl ? MediaType.URL : MediaType.AUDIO, sourceUrl, rawTranscript: text, status: LessonStatus.PROCESSING } });
+    const lesson = await this.prisma.lesson.create({ data: { userId, groupId, title, mediaType: sourceUrl ? MediaType.URL : MediaType.AUDIO, sourceUrl, rawTranscript: text, status: LessonStatus.PROCESSING } });
     this.runProcessing(lesson.id, text); return lesson;
   }
-  async createUpload(userId: string, file: Express.Multer.File) {
+  /** `groupId` is set when the material was sent to the bot from a Telegram group. */
+  async createUpload(userId: string, file: Express.Multer.File, groupId?: string) {
     const max = Number(process.env.MAX_FILE_SIZE_MB ?? 200) * 1024 * 1024;
     const directMax = Number(process.env.MAX_DIRECT_PROCESSING_MB ?? 25) * 1024 * 1024;
     if (file.size > max) throw new Error('Fayl hajmi ruxsat etilgan limitdan katta.');
@@ -72,6 +73,7 @@ export class LessonsService {
     const lesson = await this.prisma.lesson.create({
       data: {
         userId,
+        groupId,
         title: file.originalname,
         mediaType,
         mediaUrl: stored.url,
