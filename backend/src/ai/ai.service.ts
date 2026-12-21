@@ -52,6 +52,13 @@ export class AiService {
     return Array.from(new Set(list));
   }
 
+  /** Model JSON reply; throws on an empty or malformed reply so the caller falls back to the next model. */
+  private parseJson(text: string | undefined): unknown {
+    const raw = text?.trim();
+    if (!raw) throw new Error('Empty AI response');
+    return JSON.parse(raw);
+  }
+
   private async withRetry<T>(fn: () => Promise<T>, retries = 1, delayMs = 1000): Promise<T> {
     try {
       return await fn();
@@ -167,14 +174,8 @@ ${analysisSkeleton}`;
           }),
         );
 
-        const text = response.text?.trim() || '{}';
-        let parsed: any;
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          parsed = {};
-        }
-        const validated = AnalysisResultSchema.parse(parsed);
+        // An empty or malformed reply is a failure of this model (try the next one), never "no speech".
+        const validated = AnalysisResultSchema.parse(this.parseJson(response.text));
 
         const cleanedTranscript = this.cleanAndValidateTranscript(validated.transcript);
         validated.transcript = cleanedTranscript;
@@ -292,14 +293,7 @@ ${fence(transcript)}`;
           }),
         );
 
-        const text = response.text?.trim() || '{}';
-        let parsed: any;
-        try {
-          parsed = JSON.parse(text);
-        } catch {
-          parsed = {};
-        }
-        return AnalysisResultSchema.parse(parsed);
+        return AnalysisResultSchema.parse(this.parseJson(response.text));
       } catch (error) {
         lastError = error;
         this.logger.warn(`Analyze failed on model ${model}: ${error instanceof Error ? error.message : error}. Trying fallback...`);

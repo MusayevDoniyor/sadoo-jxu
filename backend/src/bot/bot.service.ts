@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Context, Markup, Telegraf, session } from 'telegraf';
 import { Update } from 'telegraf/types';
-import { Group, TaskStatus, User } from '@prisma/client';
+import { Group, LessonStatus, TaskStatus, User } from '@prisma/client';
 import { AuthService } from '../auth/auth.service';
 import { WebLoginService } from '../auth/web-login.service';
 import { LessonsService } from '../lessons/lessons.service';
@@ -624,9 +624,10 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
   private async handleAction(ctx: any) {
     const data: string | undefined = ctx.callbackQuery?.data;
     if (!data) return;
-    await ctx.answerCbQuery().catch(() => {});
-    const { user, lang } = ctx.state as { user: User; lang: Lang };
     const parts = data.split(':');
+    // A callback query can be answered only once: the task button answers below with its own toast.
+    if (parts[0] !== 'task') await ctx.answerCbQuery().catch(() => {});
+    const { user, lang } = ctx.state as { user: User; lang: Lang };
 
     try {
       switch (parts[0]) {
@@ -668,7 +669,12 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
         case 'hist':
           return parts[1] === 'page' ? this.renderHistory(ctx, Number(parts[2]) || 1, true) : this.renderHistoryItem(ctx, parts[2], Number(parts[3]) || 1);
         case 'task': {
-          await this.tasks.setStatus(user.id, parts[2], TaskStatus.DONE);
+          try {
+            await this.tasks.setStatus(user.id, parts[2], TaskStatus.DONE);
+          } catch (err) {
+            await ctx.answerCbQuery().catch(() => {});
+            throw err;
+          }
           await ctx.answerCbQuery(t(lang, 'tasks.done')).catch(() => {});
           return this.showTasks(ctx, true);
         }
@@ -1014,12 +1020,21 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
 
   private async renderHistory(ctx: any, page: number, edit: boolean) {
     const { user, lang } = ctx.state as { user: User; lang: Lang };
-    const items = (await this.lessons.list(user.id)).items.filter(i => i.status === 'COMPLETED');
-    if (!items.length) return this.eph(ctx, t(lang, 'history.empty'));
+    // Paged in the database: every completed material is reachable, not just the latest page of the list.
+    const where = { userId: user.id, status: LessonStatus.COMPLETED };
+    const total = await this.prisma.lesson.count({ where });
+    if (!total) return this.eph(ctx, t(lang, 'history.empty'));
     const size = 5;
-    const pages = Math.ceil(items.length / size);
+    const pages = Math.ceil(total / size);
     const current = Math.min(Math.max(1, page), pages);
-    const rows: any[][] = items.slice((current - 1) * size, current * size).map(l => {
+    const items = await this.prisma.lesson.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (current - 1) * size,
+      take: size,
+      select: { id: true, title: true, createdAt: true, analysis: true },
+    });
+    const rows: any[][] = items.map(l => {
       const docs = Object.keys(((l.analysis as any)?.documents ?? {}) as object).length;
       return [Markup.button.callback(`${docs ? '📑' : '📝'} ${this.title(l, lang)} · ${new Date(l.createdAt).toLocaleDateString('ru-RU')}`, `hist:view:${l.id}:${current}`)];
     });
@@ -1029,7 +1044,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     if (nav.length) rows.push(nav);
     rows.push([Markup.button.callback(t(lang, 'a.close'), 'close')]);
     const text = t(lang, 'history.title', {
-      total: items.length,
+      total,
       page: current,
       pages,
     });

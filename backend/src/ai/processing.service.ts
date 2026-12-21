@@ -20,10 +20,18 @@ export class ProcessingService {
   ) {}
 
   async processLesson(lessonId: string, transcript?: string, binary?: Buffer, mimeType?: string) {
-    const lesson = await this.prisma.lesson.findUniqueOrThrow({
-      where: { id: lessonId },
-      include: { user: true },
-    });
+    const lesson = await this.prisma.lesson
+      .findUnique({
+        where: { id: lessonId },
+        include: { user: true },
+      })
+      .catch(() => null);
+    if (!lesson) {
+      // Still report the failure: the bot stops its progress message and tells the user.
+      this.logger.error(`Lesson ${lessonId} could not be loaded for processing`);
+      this.gateway.failed('', lessonId, 'Lesson not found');
+      return;
+    }
 
     try {
       this.gateway.progress(lesson.userId, lessonId, 'processing');

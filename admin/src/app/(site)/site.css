@@ -27,6 +27,7 @@
   --s-max: 1160px;
   display: flow-root;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-golos), system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -55,7 +56,7 @@
 .s-logo img { width: 30px; height: 30px; object-fit: contain; }
 
 /* Sign-in */
-.s-auth { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
+.s-auth { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg); }
 .s-auth-card { width: 100%; max-width: 440px; padding: 34px 30px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lg); }
 .s-auth-card .s-logo { margin-bottom: 26px; }
 .s-auth-card h1 { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; margin-bottom: 8px; }

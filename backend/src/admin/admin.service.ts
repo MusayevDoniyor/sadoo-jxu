@@ -247,7 +247,7 @@ export class AdminService {
       data.completedAt = dto.status === 'DONE' ? new Date() : null;
     }
     if (dto.dueDate !== undefined) {
-      data.dueDate = dto.dueDate ? new Date(`${dto.dueDate}T18:00:00+05:00`) : null;
+      data.dueDate = dto.dueDate ? new Date(`${dto.dueDate}T23:59:59+05:00`) : null;
       data.remindedAt = null; // a new deadline gets a fresh reminder
     }
     const updated = await this.prisma.task.update({ where: { id }, data });

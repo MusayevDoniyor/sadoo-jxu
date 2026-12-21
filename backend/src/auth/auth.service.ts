@@ -45,6 +45,12 @@ export class AuthService {
     return { accessToken: await this.jwt.signAsync({ sub: user.id, kind: 'user' }, { expiresIn: '7d' }) };
   }
 
+  /** A blocked or deleted user loses access at once, even with an unexpired token. */
+  async isActiveUser(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { isActive: true } });
+    return !!user?.isActive;
+  }
+
   async verifyToken(token: string) {
     try {
       return await this.jwt.verifyAsync<{ sub: string; kind: string }>(token);
