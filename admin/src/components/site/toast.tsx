@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, CircleCheck, X } from 'lucide-react';
+import { useT } from './i18n';
 
 type Toast = { id: number; tone: 'ok' | 'error'; text: string; action?: { label: string; run: () => void } };
 const EVENT = 'sadoo:toast';
@@ -14,6 +15,7 @@ export function toast(text: string, opts: { tone?: Toast['tone']; action?: Toast
 }
 
 export function Toaster() {
+  const { t: dict } = useT();
   const [items, setItems] = useState<Toast[]>([]);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
@@ -63,7 +65,7 @@ export function Toaster() {
               {t.action.label}
             </button>
           )}
-          <button type="button" className="s-toast-x" onClick={() => close(t.id)} aria-label="Yopish">
+          <button type="button" className="s-toast-x" onClick={() => close(t.id)} aria-label={dict.cab.close}>
             <X size={15} />
           </button>
         </div>

@@ -6,16 +6,18 @@ import { usePathname, useRouter } from 'next/navigation';
 import { FileText, LayoutGrid, ListChecks, LogOut } from 'lucide-react';
 import { apiBase } from '../../lib/api';
 import { initials } from '../../lib/format';
+import { LangSwitch, useT } from './i18n';
 
 const TABS = [
-  { href: '/app', label: 'Umumiy', icon: LayoutGrid, exact: true },
-  { href: '/app/hujjatlar', label: 'Hujjatlar', icon: FileText },
-  { href: '/app/topshiriqlar', label: 'Topshiriqlar', icon: ListChecks },
-];
+  { href: '/app', key: 'overview', icon: LayoutGrid },
+  { href: '/app/hujjatlar', key: 'docs', icon: FileText },
+  { href: '/app/topshiriqlar', key: 'tasks', icon: ListChecks },
+] as const;
 
 export function CabinetNav({ name, handle, openTasks }: { name: string; handle: string | null; openTasks: number }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useT();
 
   const logout = async () => {
     await fetch(`${apiBase}/auth/web/logout`, { method: 'POST', credentials: 'include' }).catch(() => {});
@@ -26,23 +28,24 @@ export function CabinetNav({ name, handle, openTasks }: { name: string; handle: 
   return (
     <header className="s-app-head">
       <div className="s-wrap">
-        <Link href="/app" className="s-logo" aria-label="SADOO kabinet">
+        <Link href="/app" className="s-logo" aria-label={t.cab.overview}>
           <Image src="/logo-mark.png" alt="" width={30} height={30} priority />
           SADOO
         </Link>
-        <nav className="s-tabs" aria-label="Kabinet bo‘limlari">
+        <nav className="s-tabs" aria-label={t.cab.navAria}>
           {TABS.map(tab => {
-            const active = tab.exact ? pathname === tab.href : pathname.startsWith(tab.href);
+            const active = tab.href === '/app' ? pathname === tab.href : pathname.startsWith(tab.href);
             return (
               <Link key={tab.href} href={tab.href} className="s-tab" aria-current={active ? 'page' : undefined}>
                 <tab.icon size={18} />
-                {tab.label}
+                {t.cab[tab.key]}
                 {tab.href === '/app/topshiriqlar' && openTasks > 0 && <em>{openTasks > 99 ? '99+' : openTasks}</em>}
               </Link>
             );
           })}
         </nav>
         <div className="s-user">
+          <LangSwitch />
           <div className="s-user-name">
             {name}
             {handle && <small>@{handle}</small>}
@@ -50,8 +53,8 @@ export function CabinetNav({ name, handle, openTasks }: { name: string; handle: 
           <span className="s-avatar" aria-hidden="true">
             {initials(name)}
           </span>
-          <button type="button" className="s-btn outline sm" onClick={logout} aria-label="Chiqish">
-            <LogOut size={15} /> <span className="s-out-label">Chiqish</span>
+          <button type="button" className="s-btn outline sm" onClick={logout} aria-label={t.cab.logout}>
+            <LogOut size={15} /> <span className="s-out-label">{t.cab.logout}</span>
           </button>
         </div>
       </div>

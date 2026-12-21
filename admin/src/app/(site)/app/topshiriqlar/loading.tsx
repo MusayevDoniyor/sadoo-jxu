@@ -1,6 +1,6 @@
 export default function TasksLoading() {
   return (
-    <div aria-busy="true" aria-label="Topshiriqlar yuklanmoqda">
+    <div aria-busy="true" role="status">
       <div className="s-skel" style={{ height: 32, width: 200, marginBottom: 10 }} />
       <div className="s-skel" style={{ height: 16, width: 380, marginBottom: 28 }} />
       <div className="s-box">

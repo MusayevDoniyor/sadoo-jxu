@@ -1,15 +1,18 @@
+import type { Metadata } from 'next';
 import { TaskList } from '../../../../components/site/task-list';
-import { userApi, WebTasks } from '../../../../lib/user-api';
+import { getCabinetDict, userApi, WebTasks } from '../../../../lib/user-api';
 
-export const metadata = { title: 'Topshiriqlar | SADOO' };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getCabinetDict()).t.meta.tasks };
+}
 
 export default async function TasksPage() {
-  const tasks = await userApi<WebTasks>('/web/tasks');
+  const [tasks, { t }] = await Promise.all([userApi<WebTasks>('/web/tasks'), getCabinetDict()]);
   return (
     <>
-      <div className="s-page-head">
-        <h1>Topshiriqlar</h1>
-        <p>O‘zingiz yaratgan va guruhda sizga biriktirilgan topshiriqlar. Bajarilganini belgilang.</p>
+      <div className="s-page-head s-enter">
+        <h1>{t.cab.tasksTitle}</h1>
+        <p>{t.cab.tasksDesc}</p>
       </div>
       <TaskList initial={tasks} />
     </>

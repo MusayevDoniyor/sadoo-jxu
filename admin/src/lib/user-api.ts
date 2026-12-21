@@ -45,3 +45,10 @@ export async function userApi<T>(path: string): Promise<T> {
 
 /** One request per render, shared by the cabinet layout and its pages. */
 export const getMe = cache(() => userApi<WebMe>('/web/me'));
+
+/** Cabinet language: the visitor's choice, else the language they use in the bot. */
+export const getCabinetDict = cache(async () => {
+  const { getSiteDict } = await import('./site-lang');
+  const me = await getMe();
+  return getSiteDict(me.user.language);
+});

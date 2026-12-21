@@ -2,49 +2,26 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Play } from 'lucide-react';
+import { LangSwitch } from '../../components/site/i18n';
 import { LandingMotion } from '../../components/site/landing-motion';
+import { TgChat } from '../../components/site/tg-chat';
 import { BOT_URL, REPO_URL } from '../../lib/site';
+import { getSiteDict } from '../../lib/site-lang';
 import './landing.css';
 
-export const metadata: Metadata = {
-  title: 'SADOO: ovozli xabardan imzolanadigan hujjat',
-  description: 'IIV xodimlari uchun Telegram bot. O‘zbek nutqini matnga aylantiradi, topshiriqlarni ajratadi va bayonnoma, javob xati kabi hujjatlarni DOCX yoki PDF qilib beradi.',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getSiteDict();
+  return { title: t.meta.title, description: t.meta.description };
+}
 
 // Bar heights and delays are fixed so server and client render the same markup.
 const BARS = [0.35, 0.6, 0.9, 0.5, 0.75, 1, 0.55, 0.8, 0.4, 0.95, 0.65, 0.3, 0.85, 1, 0.6, 0.45, 0.8, 0.5, 0.9, 0.35, 0.7, 0.55];
 
-const STEPS = [
-  { title: 'Ovoz yoki material yuborasiz', text: 'Ovozli xabar, audio, video, rasm, PDF yoki oddiy matn. Bot nutqni matnga aylantiradi.' },
-  { title: 'Bot ajratib beradi', text: 'Qisqa xulosa, asosiy fikrlar va topshiriqlar. Har bir topshiriqda ijrochi va muddat bor, muddat yaqinlashganda bot eslatadi.' },
-  { title: 'Hujjatni tanlaysiz', text: 'Kerakli shablon tanlanadi, hujjat DOCX yoki PDF bo‘lib keladi. Siz tekshirasiz va imzolaysiz.' },
-];
-
-const DOCS = [
-  ['Majlis bayonnomasi', 'Xizmat yig‘ilishi yozuvi', 'Qarorlar, topshiriqlar, imzo qatorlari'],
-  ['Murojaat kartochkasi', 'Fuqaroning murojaati', 'Tasnif, shoshilinchlik darajasi, javob xati'],
-  ['Tushuntirish xati', 'Voqea haqida ovozli tushuntirish', 'Rasmiy shakldagi xat'],
-  ['Kunlik hisobot', 'Kun davomidagi ishlar', 'Qisqa yozma hisobot'],
-  ['Firibgarlik tekshiruvi', 'Gumonli xabar yoki suhbat', 'Belgilar tahlili'],
-];
-
-const CMDS = [
-  ['/bayonnoma', 'Yozishmaga javob sifatida yuboriladi. Xulosa, asosiy fikrlar va topshiriqlar chiqadi.'],
-  ['/hujjat', 'Hujjat turini tanlaysiz, fayl guruhga yoki shaxsiy chatga tushadi.'],
-  ['/topshiriqlar', 'Guruhdagi ochiq vazifalar. A‘zo “o‘zimga olaman” tugmasi bilan vazifani oladi.'],
-  ['/sozlamalar', 'Guruh tili, fayllar qayerga tushishi, kim ishlatishi va eslatmalar. Faqat adminlar uchun.'],
-];
-
-const FACTS = [
-  ['Kirish', 'Sayt parol so‘ramaydi. Kirish Telegramdagi tasdiq bilan bajariladi. Kod 5 daqiqa amal qiladi va bir marta ishlaydi.'],
-  ['Ruxsatlar', 'Administratorlar faqat o‘z roliga berilgan ruxsatlar doirasida ishlaydi.'],
-  ['Jurnal', 'Har bir o‘zgarish faollik jurnaliga yoziladi.'],
-  ['Inson nazorati', 'Hujjat AI loyihasi sifatida beriladi. Uni xodim tekshiradi va imzolaydi. Material mos kelmasa, hujjat yaratilmaydi.'],
-];
-
 const i = (n: number) => ({ '--i': n }) as React.CSSProperties;
 
-export default function Landing() {
+export default async function Landing() {
+  const { t } = await getSiteDict();
+  const s = t.hero.sheet;
   return (
     <div className="l-root">
       {/* Enables the reveal styles before first paint; without JS nothing is hidden. */}
@@ -53,22 +30,23 @@ export default function Landing() {
 
       <header className="l-head">
         <div className="l-wrap">
-          <Link href="/" className="s-logo" aria-label="SADOO, bosh sahifa">
+          <Link href="/" className="s-logo" aria-label={t.nav.home}>
             <Image src="/logo-mark.png" alt="" width={30} height={30} priority />
             SADOO
           </Link>
-          <nav className="l-nav" aria-label="Bo‘limlar">
-            <a href="#qanday">Qanday ishlaydi</a>
-            <a href="#hujjatlar">Hujjatlar</a>
-            <a href="#guruh">Guruhda</a>
-            <a href="#xavfsizlik">Xavfsizlik</a>
+          <nav className="l-nav" aria-label={t.nav.aria}>
+            <a href="#qanday">{t.nav.how}</a>
+            <a href="#hujjatlar">{t.nav.docs}</a>
+            <a href="#guruh">{t.nav.group}</a>
+            <a href="#xavfsizlik">{t.nav.security}</a>
           </nav>
           <div className="l-head-actions">
+            <LangSwitch />
             <Link href="/kirish" className="l-link">
-              Saytga kirish
+              {t.nav.signin}
             </Link>
             <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid sm">
-              Botda boshlash
+              {t.nav.start}
             </a>
           </div>
         </div>
@@ -80,25 +58,25 @@ export default function Landing() {
             <div>
               <h1>
                 <span className="ln">
-                  <span>Ovozli xabar yuboring.</span>
+                  <span>{t.hero.l1}</span>
                 </span>
                 <span className="ln">
-                  <span>Imzolanadigan hujjat oling.</span>
+                  <span>{t.hero.l2}</span>
                 </span>
               </h1>
               <p className="lede l-in" style={i(4)}>
-                Xizmat yig‘ilishi yoki fuqaro murojaatini botga ovoz bilan ayting. Bayonnoma, javob xati va topshiriqlar tayyor holda qaytadi.
+                {t.hero.lede}
               </p>
               <div className="l-cta l-in" style={i(5)}>
                 <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid">
-                  Botda boshlash
+                  {t.nav.start}
                 </a>
                 <Link href="/kirish" className="l-link">
-                  Saytga kirish
+                  {t.nav.signin}
                 </Link>
               </div>
               <p className="l-fine l-in" style={i(6)}>
-                O‘zbek, rus va ingliz tillarida ishlaydi. Telegramda, alohida ilova o‘rnatish shart emas.
+                {t.hero.fine}
               </p>
             </div>
 
@@ -116,36 +94,36 @@ export default function Landing() {
                   <small>0:42</small>
                 </div>
 
-                <div className="l-sheet" role="img" aria-label="Namuna: ovozli xabardan yaratilgan bayonnoma varag‘i">
+                <div className="l-sheet" role="img" aria-label={t.hero.sheetAria}>
                   <div data-w="l1" className="ttl">
-                    BAYONNOMA № 14
+                    {s.title}
                   </div>
                   <div data-w="l2" className="sub">
-                    Xizmat yig‘ilishi, 21 dekabr 2026, 09:30
+                    {s.sub}
                   </div>
                   <p data-w="l3">
-                    <b>Eshitildi:</b> hududda profilaktika choralari rejasi.
+                    <b>{s.heardLabel}</b> {s.heard}
                   </p>
                   <p data-w="l4" style={{ marginBottom: 4 }}>
-                    <b>Qaror qilindi:</b>
+                    <b>{s.decidedLabel}</b>
                   </p>
                   <ol>
-                    <li data-w="l5">Reyd jadvali tayyorlansin. Mas‘ul: Karimov. Muddat: 25.12.</li>
-                    <li data-w="l6">Natijalar bo‘yicha hisobot topshirilsin. Mas‘ul: Aliyeva. Muddat: 27.12.</li>
+                    <li data-w="l5">{s.t1}</li>
+                    <li data-w="l6">{s.t2}</li>
                   </ol>
                   <div data-w="l7" className="l-sign">
-                    <span>Raislik qiluvchi</span>
-                    <span>Kotib</span>
+                    <span>{s.chair}</span>
+                    <span>{s.secretary}</span>
                   </div>
                   <div className="l-stamp" aria-hidden="true">
                     <div>
                       SADOO
-                      <small>TAYYOR</small>
+                      <small>{s.stamp}</small>
                     </div>
                   </div>
                 </div>
               </div>
-              <p className="l-caption">Namuna. Bot 42 soniyalik ovozli xabardan shu varaqni yaratadi, matn esa DOCX yoki PDF bo‘lib yuklanadi.</p>
+              <p className="l-caption">{t.hero.caption}</p>
             </div>
           </div>
         </section>
@@ -153,17 +131,17 @@ export default function Landing() {
         <section className="l-sec" id="qanday">
           <div className="l-wrap l-split">
             <div>
-              <h2 data-rv>Qo‘lda yozish o‘rniga bitta xabar</h2>
+              <h2 data-rv>{t.how.title}</h2>
               <p className="intro" data-rv style={i(1)}>
-                Majlisdan keyin bayonnoma yozish, topshiriqlarni daftarga ko‘chirish va muddatlarni eslab yurish kerak emas.
+                {t.how.intro}
               </p>
             </div>
             <ol className="l-steps">
-              {STEPS.map((s, n) => (
-                <li key={s.title} data-rv style={i(n)}>
+              {t.how.steps.map((step, n) => (
+                <li key={step.title} data-rv style={i(n)}>
                   <div>
-                    <h3>{s.title}</h3>
-                    <p>{s.text}</p>
+                    <h3>{step.title}</h3>
+                    <p>{step.text}</p>
                   </div>
                 </li>
               ))}
@@ -173,17 +151,19 @@ export default function Landing() {
 
         <section className="l-sec alt" id="hujjatlar">
           <div className="l-wrap">
-            <h2 data-rv>Beshta hujjat shabloni</h2>
+            <h2 data-rv>{t.docs.title}</h2>
             <table className="l-table">
               <thead>
                 <tr data-rv style={i(1)}>
-                  <th scope="col">Hujjat</th>
-                  <th scope="col">Nimadan tayyorlanadi</th>
-                  <th scope="col">Ichida nima bor</th>
+                  {t.docs.cols.map(col => (
+                    <th scope="col" key={col}>
+                      {col}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {DOCS.map(([name, from, inside], n) => (
+                {t.docs.rows.map(([name, from, inside], n) => (
                   <tr key={name} data-rv style={i(n + 2)}>
                     <td>{name}</td>
                     <td>{from}</td>
@@ -193,7 +173,7 @@ export default function Landing() {
               </tbody>
             </table>
             <p className="l-aside" data-rv>
-              Hujjatlar rasmiy ko‘rinishda: Times New Roman, jadvallar va imzo qatorlari. Foydalanuvchining lavozimi va bo‘linmasi avtomatik qo‘yiladi. Material shablonga mos kelmasa, bot hujjat yaratmaydi va limitdan yechmaydi.
+              {t.docs.aside}
             </p>
           </div>
         </section>
@@ -201,53 +181,22 @@ export default function Landing() {
         <section className="l-sec l-band" id="guruh">
           <div className="l-wrap l-split">
             <div>
-              <h2 data-rv>Bo‘lim chatida ham ishlaydi</h2>
+              <h2 data-rv>{t.group.title}</h2>
               <p className="intro" data-rv style={i(1)}>
-                Botni guruhga qo‘shing. U faqat o‘z buyruqlariga javob beradi va odamlar suhbatiga aralashmaydi. Topshiriqlar a‘zolarga familiya yoki @username bo‘yicha biriktiriladi.
+                {t.group.intro}
               </p>
               <dl className="l-cmds">
-                {CMDS.map(([c, d], n) => (
-                  <div key={c} data-rv style={i(n + 2)}>
-                    <dt>{c}</dt>
-                    <dd>{d}</dd>
+                {t.group.cmds.map(([cmd, desc], n) => (
+                  <div key={cmd} data-rv style={i(n + 2)}>
+                    <dt>{cmd}</dt>
+                    <dd>{desc}</dd>
                   </div>
                 ))}
               </dl>
             </div>
             <div>
-              <div className="l-chat" role="img" aria-label="Namuna guruh suhbati: bot bayonnoma va topshiriqlar kartasini chiqaradi">
-                <div className="l-m" data-rv style={i(0)}>
-                  <b>Aliyeva</b>
-                  Reyd jadvalini Karimov tayyorlaydi, 25-dekabrgacha.
-                </div>
-                <div className="l-m b2" data-rv style={i(1)}>
-                  <b>Karimov</b>
-                  Qabul qildim, ertaga tashlayman.
-                </div>
-                <div className="l-m" data-rv style={i(2)}>
-                  <b>Aliyeva</b>
-                  <span className="cmd">/bayonnoma</span>
-                </div>
-                <div className="l-botslot">
-                  <div className="l-typing" data-rv style={i(3)} aria-hidden="true">
-                    <i />
-                    <i />
-                    <i />
-                  </div>
-                  <div className="l-m bot" data-rv style={i(7)}>
-                  <b>SADOO</b>
-                  Bayonnoma tayyor. Topshiriqlar:
-                  <ul>
-                    <li>Reyd jadvalini tayyorlash, Karimov, 25.12</li>
-                  </ul>
-                    <div className="l-actions">
-                      <span>O‘zimga olaman</span>
-                      <span>DOCX</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <p className="l-chat-note">Namuna suhbat.</p>
+              <TgChat t={t.group.chat} />
+              <p className="l-chat-note">{t.group.note}</p>
             </div>
           </div>
         </section>
@@ -255,13 +204,13 @@ export default function Landing() {
         <section className="l-sec">
           <div className="l-wrap l-two">
             <div data-rv>
-              <h2>Ish botda. Sayt arxiv va nazorat uchun.</h2>
-              <p>Yangi material, hujjat tayyorlash, guruh buyruqlari va eslatmalar Telegramda bajariladi. Saytda esa tayyor hujjatlaringiz, topshiriqlar holati va tarif limitingiz turadi.</p>
+              <h2>{t.split.title}</h2>
+              <p>{t.split.text}</p>
             </div>
             <div data-rv style={i(1)}>
-              <p style={{ marginTop: 0 }}>Kirish parolsiz: Telegramdagi tasdiq yetarli. Ichkarida hujjatlarni yuklab olasiz va bajarilgan topshiriqlarni belgilaysiz.</p>
+              <p style={{ marginTop: 0 }}>{t.split.side}</p>
               <Link href="/kirish" className="s-btn solid">
-                Saytga kirish
+                {t.nav.signin}
               </Link>
             </div>
           </div>
@@ -269,12 +218,12 @@ export default function Landing() {
 
         <section className="l-sec alt" id="xavfsizlik">
           <div className="l-wrap">
-            <h2 data-rv>Rasmiy ish uchun mo‘ljallangan</h2>
+            <h2 data-rv>{t.security.title}</h2>
             <dl className="l-facts" style={{ marginTop: 40 }}>
-              {FACTS.map(([t, d], n) => (
-                <div key={t} data-rv style={i(n)}>
-                  <dt>{t}</dt>
-                  <dd>{d}</dd>
+              {t.security.facts.map(([term, desc], n) => (
+                <div key={term} data-rv style={i(n)}>
+                  <dt>{term}</dt>
+                  <dd>{desc}</dd>
                 </div>
               ))}
             </dl>
@@ -283,13 +232,13 @@ export default function Landing() {
 
         <section className="l-final">
           <div className="l-wrap">
-            <h2 data-rv>Birinchi bayonnomani bugun ovozdan yarating.</h2>
+            <h2 data-rv>{t.final.title}</h2>
             <div className="l-cta" data-rv style={i(2)}>
               <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid">
-                Botda boshlash
+                {t.nav.start}
               </a>
               <Link href="/kirish" className="l-link">
-                Saytga kirish
+                {t.nav.signin}
               </Link>
             </div>
           </div>
@@ -298,12 +247,12 @@ export default function Landing() {
 
       <footer className="l-foot">
         <div className="l-wrap">
-          <span>SADOO. “Jamoat xavfsizligi 2026” hackathoni uchun ishlab chiqilgan, jamoa Bitrix.</span>
+          <span>{t.footer.line}</span>
           <span style={{ display: 'flex', gap: 22 }}>
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
               GitHub
             </a>
-            <Link href="/login">Administratorlar uchun</Link>
+            <Link href="/login">{t.footer.admins}</Link>
           </span>
         </div>
       </footer>

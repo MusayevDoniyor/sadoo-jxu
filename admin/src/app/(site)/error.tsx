@@ -2,10 +2,13 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useT } from '../../components/site/i18n';
 import { State } from '../../components/site/state';
 
 /** Catches failures of the cabinet layout (it lives one level up for that) and, re-exported, of the cabinet pages. */
 export default function SiteError({ reset }: { error: Error; reset: () => void }) {
+  const { t } = useT();
+  const c = t.cab;
   const [offline, setOffline] = useState(false);
   useEffect(() => {
     const sync = () => setOffline(!navigator.onLine);
@@ -22,15 +25,15 @@ export default function SiteError({ reset }: { error: Error; reset: () => void }
     <div className="s-error">
       <State
         kind={offline ? 'offline' : 'error'}
-        title={offline ? 'Internet aloqasi yo‘q' : 'Sahifani yuklab bo‘lmadi'}
-        text={offline ? 'Ulanish tiklangach qayta urinib ko‘ring.' : 'Server vaqtincha javob bermadi. Ma’lumotlaringiz joyida, bir ozdan so‘ng qayta urinib ko‘ring.'}
+        title={offline ? c.offTitle : c.errTitle}
+        text={offline ? c.offText : c.errText}
         action={
           <>
             <button type="button" className="s-btn solid sm" onClick={reset}>
-              Qayta urinish
+              {c.retry}
             </button>
             <Link href="/" className="s-btn outline sm">
-              Bosh sahifa
+              {c.home}
             </Link>
           </>
         }

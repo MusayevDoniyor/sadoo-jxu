@@ -7,8 +7,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CircleCheck, Send, WifiOff } from 'lucide-react';
 import { apiBase } from '../../../lib/api';
 import { BOT_URL } from '../../../lib/site';
+import { fmt } from '../../../lib/site-i18n';
+import { LangSwitch, useT } from '../../../components/site/i18n';
 
 type Request = { code: string; pin: string; botUrl: string; expiresAt: number };
+type ErrKey = 'tooMany' | 'failed' | 'offline' | 'blocked' | 'generic';
 type Phase = 'idle' | 'starting' | 'waiting' | 'expired' | 'approved';
 
 const POLL_MS = 2000;
@@ -17,7 +20,9 @@ export default function SignIn() {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>('idle');
   const [request, setRequest] = useState<Request | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { t } = useT();
+  const L = t.signin;
+  const [error, setError] = useState<ErrKey | null>(null);
   const [left, setLeft] = useState(0);
   const [lost, setLost] = useState(false);
   const generation = useRef(0);
@@ -35,7 +40,7 @@ export default function SignIn() {
     setError(null);
     try {
       const res = await fetch(`${apiBase}/auth/web/start`, { method: 'POST', credentials: 'include' });
-      if (!res.ok) throw new Error(res.status === 429 ? 'Juda ko‘p urinish. Bir daqiqadan so‘ng qayta urining.' : 'Kirish so‘rovini yaratib bo‘lmadi.');
+      if (!res.ok) throw new Error(res.status === 429 ? 'tooMany' : 'failed');
       const data = (await res.json()) as { code: string; pin: string; botUrl: string; expiresIn: number };
       if (id !== generation.current) return;
       setRequest({ code: data.code, pin: data.pin, botUrl: data.botUrl, expiresAt: Date.now() + data.expiresIn * 1000 });
@@ -43,7 +48,7 @@ export default function SignIn() {
     } catch (e) {
       if (id !== generation.current) return;
       setPhase('idle');
-      setError(e instanceof TypeError ? 'Server bilan aloqa yo‘q. Internetni tekshiring.' : e instanceof Error ? e.message : 'Xatolik yuz berdi.');
+      setError(e instanceof TypeError ? 'offline' : e instanceof Error && (e.message === 'tooMany' || e.message === 'failed') ? e.message : 'generic');
     }
   }, []);
 
@@ -73,7 +78,7 @@ export default function SignIn() {
         } else if (res.status === 401) {
           stopped = true;
           setPhase('idle');
-          return setError('Bu akkaunt bloklangan. Administratorga murojaat qiling.');
+          return setError('blocked');
         }
       } catch {
         // transient network error: say so, keep polling until the code expires
@@ -96,71 +101,74 @@ export default function SignIn() {
   return (
     <main className="s-auth">
       <div className="s-auth-card">
-        <Link href="/" className="s-logo" aria-label="SADOO bosh sahifa">
+        <div className="s-auth-top">
+        <Link href="/" className="s-logo" aria-label={t.nav.home}>
           <Image src="/logo-mark.png" alt="" width={32} height={32} priority />
           SADOO
         </Link>
+        <LangSwitch />
+        </div>
 
-        <h1>Saytga kirish</h1>
-        <p>Parol kerak emas. Kirish Telegram’dagi SADOO boti orqali tasdiqlanadi.</p>
+        <h1>{L.title}</h1>
+        <p>{L.lead}</p>
 
         {phase === 'approved' ? (
           <div className="s-approved" role="status">
             <CircleCheck size={40} strokeWidth={1.6} aria-hidden="true" />
-            <b>Tasdiqlandi</b>
-            <span>Kabinet ochilmoqda…</span>
+            <b>{L.approved}</b>
+            <span>{L.opening}</span>
           </div>
         ) : phase === 'waiting' && request ? (
           <div className="s-swap">
             <div className="s-pin" aria-live="polite">
-              <small>Botdagi kod shu bilan bir xil bo‘lishi kerak</small>
+              <small>{L.pinHint}</small>
               <b>{request.pin}</b>
             </div>
             <a href={request.botUrl} target="_blank" rel="noopener noreferrer" className="s-btn solid" style={{ marginTop: 14 }}>
-              <Send size={17} /> Telegram’da tasdiqlash
+              <Send size={17} /> {L.confirm}
             </a>
             {lost ? (
               <div className="s-wait warn" role="status">
-                <WifiOff size={14} aria-hidden="true" /> Aloqa uzildi, qayta ulanmoqda. Kod {mmss} amal qiladi
+                <WifiOff size={14} aria-hidden="true" /> {fmt(L.lost, { time: mmss })}
               </div>
             ) : (
               <div className="s-wait" role="status">
-                <span className="s-dot" /> Tasdiqlash kutilmoqda, {mmss}
+                <span className="s-dot" /> {fmt(L.waiting, { time: mmss })}
               </div>
             )}
             <button type="button" className="s-btn outline sm" style={{ marginTop: 14 }} onClick={start}>
-              Yangi kod olish
+              {L.newCode}
             </button>
           </div>
         ) : (
           <div className="s-swap">
             <ol className="s-auth-steps">
-              <li>“Telegram orqali kirish” tugmasini bosing</li>
-              <li>Botda ochilgan xabardagi kod saytdagi bilan bir xilligini tekshiring</li>
-              <li>“Tasdiqlash” ni bosing, sayt o‘zi ochiladi</li>
+              {L.steps.map(step => (
+                <li key={step}>{step}</li>
+              ))}
             </ol>
-            {phase === 'expired' && <div className="s-err warn">Kod muddati tugadi. Yangi kod oling.</div>}
+            {phase === 'expired' && <div className="s-err warn">{L.expired}</div>}
             {error && (
               <div className="s-err" role="alert">
-                {error}
+                {L[error]}
               </div>
             )}
             <button type="button" className="s-btn solid" style={{ marginTop: error || phase === 'expired' ? 16 : 0 }} onClick={start} disabled={phase === 'starting'}>
               {phase === 'starting' ? <i className="s-mini-spin light" aria-hidden="true" /> : <Send size={17} />}{' '}
-              {phase === 'starting' ? 'Tayyorlanmoqda…' : 'Telegram orqali kirish'}
+              {phase === 'starting' ? L.starting : L.start}
             </button>
           </div>
         )}
 
         <p className="s-note">
-          Hali botdan foydalanmaganmisiz?{' '}
+          {L.notePre}{' '}
           <a href={BOT_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 600 }}>
-            Botni oching
+            {L.noteLink}
           </a>{' '}
-          va /start yuboring. Faqat o‘zingiz boshlagan so‘rovni tasdiqlang.
+          {L.notePost}
         </p>
         <Link href="/" className="s-back">
-          <ArrowLeft size={13} style={{ verticalAlign: -2 }} /> Bosh sahifaga qaytish
+          <ArrowLeft size={13} style={{ verticalAlign: -2 }} /> {L.back}
         </Link>
       </div>
     </main>

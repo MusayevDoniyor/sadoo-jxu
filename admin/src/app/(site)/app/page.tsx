@@ -6,9 +6,8 @@ import { RetryButton } from '../../../components/site/retry';
 import { Notice, State } from '../../../components/site/state';
 import { fmtDate } from '../../../lib/format';
 import { BOT_URL } from '../../../lib/site';
-import { getMe, userApi, WebDocuments, WebMe, WebTasks } from '../../../lib/user-api';
-
-export const metadata = { title: 'Kabinet | SADOO' };
+import { fmt, type SiteDict } from '../../../lib/site-i18n';
+import { getCabinetDict, getMe, userApi, WebDocuments, WebMe, WebTasks } from '../../../lib/user-api';
 
 /** A failing section should not take the whole page down; redirects (expired session) still propagate. */
 async function settle<T>(p: Promise<T>): Promise<T | null> {
@@ -20,122 +19,129 @@ async function settle<T>(p: Promise<T>): Promise<T | null> {
   }
 }
 
-const RESOURCES: { key: keyof WebMe['usage']; label: string }[] = [
-  { key: 'mediaMinutes', label: 'Audio/video daqiqalari' },
-  { key: 'documents', label: 'Hujjatlar' },
-  { key: 'conversations', label: 'Savol-javoblar' },
-];
-
-function PlanNotices({ me }: { me: WebMe }) {
-  const full = RESOURCES.filter(r => usagePct(me.usage[r.key]) >= 100).map(r => r.label);
-  const near = RESOURCES.filter(r => {
-    const p = usagePct(me.usage[r.key]);
-    return p >= 80 && p < 100;
-  }).map(r => r.label);
+function PlanNotices({ me, c }: { me: WebMe; c: SiteDict['cab'] }) {
+  const resources = [
+    { key: 'mediaMinutes', label: c.rMedia },
+    { key: 'documents', label: c.rDocs },
+    { key: 'conversations', label: c.rChat },
+  ] as const;
+  const full = resources.filter(r => usagePct(me.usage[r.key]) >= 100).map(r => r.label);
+  const near = resources
+    .filter(r => {
+      const p = usagePct(me.usage[r.key]);
+      return p >= 80 && p < 100;
+    })
+    .map(r => r.label);
   const daysLeft = me.plan.expiresAt ? Math.ceil((new Date(me.plan.expiresAt).getTime() - Date.now()) / 86_400_000) : null;
   return (
     <>
       {full.length > 0 && (
-        <Notice tone="danger" title={`Limit tugadi: ${full.join(', ').toLowerCase()}`}>
-          Yangi material qabul qilinmaydi. Tarifni kengaytirish uchun botdagi “Kabinet” bo‘limidan administratorga yozing.
+        <Notice tone="danger" title={fmt(c.limitFull, { list: full.join(', ') })}>
+          {c.limitFullText}
         </Notice>
       )}
       {near.length > 0 && (
-        <Notice tone="warn" title={`Limit tugashiga oz qoldi: ${near.join(', ').toLowerCase()}`}>
-          80% dan ko‘pi ishlatilgan.
+        <Notice tone="warn" title={fmt(c.limitNear, { list: near.join(', ') })}>
+          {c.limitNearText}
         </Notice>
       )}
       {daysLeft !== null && daysLeft <= 5 && (
-        <Notice tone={daysLeft <= 1 ? 'danger' : 'warn'} title={daysLeft <= 0 ? 'Tarif muddati tugadi' : `Tarif ${daysLeft} kundan keyin tugaydi`}>
-          Muddat: {fmtDate(me.plan.expiresAt)}.
+        <Notice tone={daysLeft <= 1 ? 'danger' : 'warn'} title={daysLeft <= 0 ? c.planEnded : fmt(c.planEnds, { n: daysLeft })}>
+          {fmt(c.planDate, { date: fmtDate(me.plan.expiresAt) })}
         </Notice>
       )}
     </>
   );
 }
 
+const i = (n: number) => ({ '--i': n }) as React.CSSProperties;
+
 export default async function Overview() {
-  const [me, docs, tasks] = await Promise.all([getMe(), settle(userApi<WebDocuments>('/web/documents?page=1')), settle(userApi<WebTasks>('/web/tasks'))]);
+  const [me, { lang, t }, docs, tasks] = await Promise.all([getMe(), getCabinetDict(), settle(userApi<WebDocuments>('/web/documents?page=1')), settle(userApi<WebTasks>('/web/tasks'))]);
+  const c = t.cab;
   const first = (me.user.fullName || me.user.telegramUsername || '').split(/\s+/)[0];
-  const planName = me.plan.i18n?.uz?.name || me.plan.name;
+  const planName = me.plan.i18n?.[lang]?.name || me.plan.name;
   const sub = [me.user.position, me.user.unit].filter(Boolean).join(', ');
 
   return (
     <>
       <div className="s-page-head s-enter">
-        <h1>Salom{first ? `, ${first}` : ''}</h1>
-        <p>{sub || 'Hujjatlaringiz, topshiriqlaringiz va tarif limitlaringiz.'}</p>
+        <h1>
+          {c.hello}
+          {first ? `, ${first}` : ''}
+        </h1>
+        <p>{sub || c.helloSub}</p>
       </div>
 
       <div className="s-notices">
-        <PlanNotices me={me} />
+        <PlanNotices me={me} c={c} />
       </div>
 
       <div className="s-cols">
         <div>
-          <div className="s-bot-cta s-enter" style={{ '--i': 1 } as React.CSSProperties}>
+          <div className="s-bot-cta s-enter" style={i(1)}>
             <p>
-              <b>Yangi materialni botda yuboring</b>
-              Ovozli xabar, audio, video, PDF yoki matn yuboring, hujjat shu yerda paydo bo‘ladi.
+              <b>{c.botCtaTitle}</b>
+              {c.botCtaText}
             </p>
             <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid">
-              <Send size={17} /> Botni ochish
+              <Send size={17} /> {c.openBot}
             </a>
           </div>
 
-          <div className="s-tiles s-enter" style={{ '--i': 2 } as React.CSSProperties}>
+          <div className="s-tiles s-enter" style={i(2)}>
             <Link href="/app/hujjatlar" className="s-tile">
-              <span>Materiallar</span>
+              <span>{c.materials}</span>
               <b>{me.counts.documents}</b>
             </Link>
             <Link href="/app/topshiriqlar" className="s-tile">
-              <span>Ochiq topshiriqlar</span>
+              <span>{c.openTasks}</span>
               <b>{me.counts.openTasks}</b>
             </Link>
           </div>
 
           <section>
             <div className="s-box-head">
-              <h2>So‘nggi hujjatlar</h2>
-              {docs && docs.total > 0 && <Link href="/app/hujjatlar">Barchasi</Link>}
+              <h2>{c.recentDocs}</h2>
+              {docs && docs.total > 0 && <Link href="/app/hujjatlar">{c.all}</Link>}
             </div>
             {!docs ? (
               <div className="s-box">
-                <State kind="error" title="Hujjatlarni yuklab bo‘lmadi" text="Server javob bermadi. Bir ozdan so‘ng qayta urinib ko‘ring." action={<RetryButton />} compact />
+                <State kind="error" title={c.docsLoadFail} text={c.serverNoReply} action={<RetryButton />} compact />
               </div>
             ) : docs.items.length ? (
-              docs.items.slice(0, 3).map((doc, i) => <DocumentCard key={doc.id} doc={doc} index={i + 3} />)
+              docs.items.slice(0, 3).map((doc, n) => <DocumentCard key={doc.id} doc={doc} index={n + 3} c={c} />)
             ) : (
               <div className="s-box">
-                <Empty title="Hozircha hujjat yo‘q" text="Botga birinchi materialingizni yuboring." cta />
+                <Empty title={c.noDocs} text={c.noDocsText} cta c={c} />
               </div>
             )}
           </section>
         </div>
 
         <aside>
-          <section className="s-box s-plan s-enter" style={{ '--i': 1 } as React.CSSProperties}>
-            <span className="s-plan-tag">Tarif</span>
+          <section className="s-box s-plan s-enter" style={i(1)}>
+            <span className="s-plan-tag">{c.plan}</span>
             <h2>{planName}</h2>
-            <small>{me.plan.expiresAt ? `${fmtDate(me.plan.expiresAt)} gacha` : 'Muddatsiz'}</small>
+            <small>{me.plan.expiresAt ? fmt(c.until, { date: fmtDate(me.plan.expiresAt) }) : c.noExpiry}</small>
             <div className="s-meters">
-              <Meter label="Audio/video" usage={me.usage.mediaMinutes} unit="daq" />
-              <Meter label="Hujjatlar" usage={me.usage.documents} />
-              <Meter label="Savol-javob" usage={me.usage.conversations} />
+              <Meter label={c.mMedia} usage={me.usage.mediaMinutes} unit={c.min} c={c} />
+              <Meter label={c.mDocs} usage={me.usage.documents} c={c} />
+              <Meter label={c.mChat} usage={me.usage.conversations} c={c} />
             </div>
           </section>
 
-          <section className="s-box s-enter" style={{ '--i': 2 } as React.CSSProperties}>
+          <section className="s-box s-enter" style={i(2)}>
             <div className="s-box-head">
-              <h2>Yaqin topshiriqlar</h2>
-              {tasks && tasks.open.length > 0 && <Link href="/app/topshiriqlar">Barchasi</Link>}
+              <h2>{c.nearTasks}</h2>
+              {tasks && tasks.open.length > 0 && <Link href="/app/topshiriqlar">{c.all}</Link>}
             </div>
             {!tasks ? (
-              <State kind="error" title="Topshiriqlarni yuklab bo‘lmadi" action={<RetryButton />} compact />
+              <State kind="error" title={c.tasksLoadFail} action={<RetryButton />} compact />
             ) : tasks.open.length ? (
               <div className="s-list">
                 {tasks.open.slice(0, 5).map(task => {
-                  const due = dueInfo(task);
+                  const due = dueInfo(task, c);
                   return (
                     <Link href="/app/topshiriqlar" className="s-row link" key={task.id}>
                       <div className="s-row-body">
@@ -147,9 +153,9 @@ export default async function Overview() {
                 })}
               </div>
             ) : tasks.done.length ? (
-              <State kind="success" title="Hammasi bajarilgan" text="Ochiq topshiriq qolmadi." compact />
+              <State kind="success" title={c.allDone} text={c.allDoneText} compact />
             ) : (
-              <Empty title="Topshiriqlar yo‘q" text="Bayonnoma tayyorlanganda shu yerda paydo bo‘ladi." compact />
+              <Empty title={c.noTasks} text={c.noTasksText} compact c={c} />
             )}
           </section>
         </aside>

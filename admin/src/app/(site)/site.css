@@ -248,6 +248,14 @@
 .s-approved b { font-size: 18px; color: var(--ink); margin-top: 6px; }
 .s-approved span { font-size: 14px; color: var(--muted); }
 
+/* Language switch */
+.s-lang { display: inline-flex; padding: 2px; border-radius: 9px; border: 1px solid var(--border-strong); background: var(--surface); }
+.s-lang button { min-width: 34px; height: 30px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 600 12px/1 var(--font-golos), sans-serif; letter-spacing: 0.03em; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.s-lang button:hover { color: var(--ink); }
+.s-lang button[aria-pressed='true'] { background: var(--ink); color: oklch(0.98 0.005 250); }
+.s-auth-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 26px; }
+.s-auth-top .s-logo { margin-bottom: 0; }
+
 @media (max-width: 1024px) {
   .s-cols { grid-template-columns: 1fr; }
 }
