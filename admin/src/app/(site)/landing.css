@@ -35,7 +35,7 @@
 @keyframes bar { to { transform: scaleY(calc(var(--h) * 0.42)); } }
 .l-voice small { font-size: 12.5px; font-variant-numeric: tabular-nums; opacity: 0.9; }
 
-.l-sheet { position: relative; margin-left: auto; width: min(100%, 470px); padding: 44px 46px 96px; background: var(--sheet); border-radius: 3px; color: oklch(0.2 0.02 255); font-family: var(--font-tinos), 'Times New Roman', Times, serif; font-size: 15.5px; line-height: 1.5; box-shadow: 0 1px 0 oklch(0.25 0.03 255 / 0.08), 0 2px 6px oklch(0.25 0.03 255 / 0.06), 0 28px 50px -24px oklch(0.25 0.03 255 / 0.4); transform: rotate(1.4deg); }
+.l-sheet { position: relative; z-index: 1; margin-left: auto; width: min(100%, 470px); padding: 44px 46px 96px; background: var(--sheet); border-radius: 3px; color: oklch(0.2 0.02 255); font-family: var(--font-tinos), 'Times New Roman', Times, serif; font-size: 15.5px; line-height: 1.5; box-shadow: 0 1px 0 oklch(0.25 0.03 255 / 0.08), 0 2px 6px oklch(0.25 0.03 255 / 0.06), 0 28px 50px -24px oklch(0.25 0.03 255 / 0.4); transform: rotate(1.4deg); }
 .l-sheet .ttl { text-align: center; font-weight: 700; letter-spacing: 0.04em; font-size: 17px; }
 .l-sheet .sub { text-align: center; font-size: 13.5px; margin: 2px 0 20px; color: oklch(0.42 0.02 255); }
 .l-sheet p { margin: 0 0 10px; }
@@ -164,4 +164,77 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .l-bars i, .l-hero [data-w], .l-stamp { animation: none; }
+}
+
+/* ── Motion ───────────────────────────────────────────
+   One load sequence in the hero, then each block reveals once on scroll. Everything is visible without JS
+   (the .rv-on class is set by script) and nothing moves under prefers-reduced-motion. */
+html:has(.l-root) { scroll-behavior: smooth; scroll-padding-top: 84px; }
+.l-root { --ease: cubic-bezier(0.2, 0.7, 0.2, 1); }
+
+/* hero load-in */
+.l-hero h1 .ln { display: block; overflow: hidden; padding-bottom: 0.16em; margin-bottom: -0.16em; }
+.l-hero h1 .ln > span { display: block; animation: l-line 0.9s var(--ease) both; }
+.l-hero h1 .ln:nth-child(2) > span { animation-delay: 0.12s; }
+@keyframes l-line { from { transform: translateY(105%); } to { transform: none; } }
+.l-in { animation: l-fade 0.8s var(--ease) both; animation-delay: calc(var(--i, 0) * 80ms + 0.1s); }
+@keyframes l-fade { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+/* paper stack behind the sheet, and the sheet straightens a little on hover */
+.l-stage::before { content: ''; position: absolute; right: 6px; top: 52px; bottom: 6px; width: min(calc(100% - 34px), 470px); background: oklch(0.975 0.004 100); border-radius: 3px; transform: rotate(-2.6deg); box-shadow: 0 1px 0 oklch(0.25 0.03 255 / 0.06), 0 18px 36px -22px oklch(0.25 0.03 255 / 0.35); }
+.l-sheet { transition: transform 0.6s var(--ease), box-shadow 0.6s var(--ease); }
+.l-stage:hover .l-sheet { transform: rotate(0.4deg) translateY(-4px); box-shadow: 0 1px 0 oklch(0.25 0.03 255 / 0.08), 0 4px 10px oklch(0.25 0.03 255 / 0.06), 0 36px 60px -26px oklch(0.25 0.03 255 / 0.45); }
+.l-play { position: relative; }
+.l-play::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid oklch(0.985 0.01 150 / 0.6); animation: l-ring 1.8s ease-out infinite; }
+@keyframes l-ring { from { transform: scale(0.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+
+/* scroll reveals */
+.rv-on .l-root [data-rv] { opacity: 0; transform: translateY(22px); transition: opacity 0.8s var(--ease), transform 0.8s var(--ease); transition-delay: calc(var(--i, 0) * 90ms); }
+.rv-on .l-root [data-rv].is-in { opacity: 1; transform: none; }
+.rv-on .l-chat [data-rv] { transform: translateY(12px) scale(0.98); transform-origin: left bottom; transition-delay: calc(var(--i, 0) * 260ms + 0.15s); }
+.rv-on .l-chat [data-rv].is-in { transform: none; }
+
+/* rules draw in from the left */
+.l-steps li { position: relative; border-top: 0; }
+.l-steps li + li::after, .l-facts div::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--border-strong); transform-origin: left; }
+.l-facts div { position: relative; border-top: 0; }
+.rv-on .l-steps li + li::after, .rv-on .l-facts div::after { transform: scaleX(0); transition: transform 1s var(--ease); transition-delay: calc(var(--i, 0) * 90ms + 0.15s); }
+.rv-on .l-steps li.is-in + li.is-in::after, .rv-on .l-steps li + li.is-in::after, .rv-on .l-facts div.is-in::after { transform: scaleX(1); }
+.l-steps li::before { transition: color 0.3s; }
+.l-steps li:hover::before { color: var(--ink); }
+
+/* typing indicator before the bot answers */
+.l-typing { display: none; }
+.l-botslot { position: relative; display: grid; }
+.rv-on .l-typing { position: absolute; left: 0; top: 0; display: flex; gap: 4px; padding: 12px 14px; border-radius: 14px 14px 14px 4px; background: var(--band-2); overflow: hidden; }
+.rv-on .l-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--on-band-2); animation: l-dot 1s ease-in-out infinite; }
+.rv-on .l-typing i:nth-child(2) { animation-delay: 0.15s; }
+.rv-on .l-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes l-dot { 0%, 100% { transform: translateY(0); opacity: 0.5; } 50% { transform: translateY(-3px); opacity: 1; } }
+.rv-on .l-typing.is-in { animation: l-typing-life 0.75s var(--ease) both; animation-delay: calc(3 * 260ms + 0.15s); }
+@keyframes l-typing-life { 0% { opacity: 0; transform: translateY(8px); } 20%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+
+/* header, links, rows */
+.l-head { transition: box-shadow 0.3s, border-color 0.3s; }
+.l-head.is-scrolled { box-shadow: 0 10px 30px -22px oklch(0.25 0.03 255 / 0.5); border-color: transparent; }
+.l-nav a[aria-current] { color: var(--ink); border-color: var(--accent); }
+.l-link { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 0.35s var(--ease), color 0.2s; }
+.l-link:hover { background-size: 100% 1px; }
+.l-root .s-btn.solid:hover { transform: translateY(-1px); }
+.l-root .s-btn.solid:active { transform: translateY(0); }
+.l-table td:first-child { transition: transform 0.3s var(--ease), color 0.2s; }
+.l-table tbody tr:hover td:first-child { transform: translateX(6px); color: var(--accent); }
+.l-cmds div { transition: background 0.2s; }
+.l-cmds dt { transition: transform 0.3s var(--ease); }
+.l-cmds div:hover dt { transform: translateX(4px); }
+.l-sec.alt { background: var(--surface); }
+.l-sec.alt .l-table tbody tr:hover { background: var(--bg); }
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.l-root) { scroll-behavior: auto; }
+  .l-hero h1 .ln > span, .l-in, .l-play::after, .rv-on .l-typing.is-in { animation: none; }
+  .rv-on .l-root [data-rv], .rv-on .l-chat [data-rv] { opacity: 1; transform: none; transition: none; }
+  .rv-on .l-steps li + li::after, .rv-on .l-facts div::after { transform: none; transition: none; }
+  .rv-on .l-typing { display: none; }
+  .l-sheet, .l-table td:first-child, .l-cmds dt, .l-link { transition: none; }
 }

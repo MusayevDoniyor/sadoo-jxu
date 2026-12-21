@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { CabinetNav } from '../../../components/site/cabinet-nav';
+import { Toaster } from '../../../components/site/toast';
 import { getMe } from '../../../lib/user-api';
 
 export const metadata: Metadata = { title: 'Kabinet | SADOO', robots: { index: false, follow: false } };
@@ -13,6 +14,7 @@ export default async function CabinetLayout({ children }: { children: React.Reac
       <main className="s-page">
         <div className="s-wrap">{children}</div>
       </main>
+      <Toaster />
     </>
   );
 }

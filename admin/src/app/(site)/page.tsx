@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Play } from 'lucide-react';
+import { LandingMotion } from '../../components/site/landing-motion';
 import { BOT_URL, REPO_URL } from '../../lib/site';
 import './landing.css';
 
@@ -41,9 +42,15 @@ const FACTS = [
   ['Inson nazorati', 'Hujjat AI loyihasi sifatida beriladi. Uni xodim tekshiradi va imzolaydi. Material mos kelmasa, hujjat yaratilmaydi.'],
 ];
 
+const i = (n: number) => ({ '--i': n }) as React.CSSProperties;
+
 export default function Landing() {
   return (
     <div className="l-root">
+      {/* Enables the reveal styles before first paint; without JS nothing is hidden. */}
+      <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('rv-on')" }} />
+      <LandingMotion />
+
       <header className="l-head">
         <div className="l-wrap">
           <Link href="/" className="s-logo" aria-label="SADOO, bosh sahifa">
@@ -72,12 +79,17 @@ export default function Landing() {
           <div className="l-wrap">
             <div>
               <h1>
-                Ovozli xabar yuboring.
-                <br />
-                Imzolanadigan hujjat oling.
+                <span className="ln">
+                  <span>Ovozli xabar yuboring.</span>
+                </span>
+                <span className="ln">
+                  <span>Imzolanadigan hujjat oling.</span>
+                </span>
               </h1>
-              <p className="lede">Xizmat yig‘ilishi yoki fuqaro murojaatini botga ovoz bilan ayting. Bayonnoma, javob xati va topshiriqlar tayyor holda qaytadi.</p>
-              <div className="l-cta">
+              <p className="lede l-in" style={i(4)}>
+                Xizmat yig‘ilishi yoki fuqaro murojaatini botga ovoz bilan ayting. Bayonnoma, javob xati va topshiriqlar tayyor holda qaytadi.
+              </p>
+              <div className="l-cta l-in" style={i(5)}>
                 <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid">
                   Botda boshlash
                 </a>
@@ -85,18 +97,20 @@ export default function Landing() {
                   Saytga kirish
                 </Link>
               </div>
-              <p className="l-fine">O‘zbek, rus va ingliz tillarida ishlaydi. Telegramda, alohida ilova o‘rnatish shart emas.</p>
+              <p className="l-fine l-in" style={i(6)}>
+                O‘zbek, rus va ingliz tillarida ishlaydi. Telegramda, alohida ilova o‘rnatish shart emas.
+              </p>
             </div>
 
-            <div>
+            <div className="l-in" style={i(2)}>
               <div className="l-stage">
                 <div className="l-voice" aria-hidden="true">
                   <span className="l-play">
                     <Play size={14} fill="currentColor" />
                   </span>
                   <span className="l-bars">
-                    {BARS.map((h, i) => (
-                      <i key={i} style={{ '--h': h, '--d': `${(i % 7) * -0.17}s` } as React.CSSProperties} />
+                    {BARS.map((h, n) => (
+                      <i key={n} style={{ '--h': h, '--d': `${(n % 7) * -0.17}s` } as React.CSSProperties} />
                     ))}
                   </span>
                   <small>0:42</small>
@@ -139,12 +153,14 @@ export default function Landing() {
         <section className="l-sec" id="qanday">
           <div className="l-wrap l-split">
             <div>
-              <h2>Qo‘lda yozish o‘rniga bitta xabar</h2>
-              <p className="intro">Majlisdan keyin bayonnoma yozish, topshiriqlarni daftarga ko‘chirish va muddatlarni eslab yurish kerak emas.</p>
+              <h2 data-rv>Qo‘lda yozish o‘rniga bitta xabar</h2>
+              <p className="intro" data-rv style={i(1)}>
+                Majlisdan keyin bayonnoma yozish, topshiriqlarni daftarga ko‘chirish va muddatlarni eslab yurish kerak emas.
+              </p>
             </div>
             <ol className="l-steps">
-              {STEPS.map(s => (
-                <li key={s.title}>
+              {STEPS.map((s, n) => (
+                <li key={s.title} data-rv style={i(n)}>
                   <div>
                     <h3>{s.title}</h3>
                     <p>{s.text}</p>
@@ -155,20 +171,20 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="l-sec" id="hujjatlar">
+        <section className="l-sec alt" id="hujjatlar">
           <div className="l-wrap">
-            <h2>Beshta hujjat shabloni</h2>
+            <h2 data-rv>Beshta hujjat shabloni</h2>
             <table className="l-table">
               <thead>
-                <tr>
+                <tr data-rv style={i(1)}>
                   <th scope="col">Hujjat</th>
                   <th scope="col">Nimadan tayyorlanadi</th>
                   <th scope="col">Ichida nima bor</th>
                 </tr>
               </thead>
               <tbody>
-                {DOCS.map(([name, from, inside]) => (
-                  <tr key={name}>
+                {DOCS.map(([name, from, inside], n) => (
+                  <tr key={name} data-rv style={i(n + 2)}>
                     <td>{name}</td>
                     <td>{from}</td>
                     <td>{inside}</td>
@@ -176,18 +192,22 @@ export default function Landing() {
                 ))}
               </tbody>
             </table>
-            <p className="l-aside">Hujjatlar rasmiy ko‘rinishda: Times New Roman, jadvallar va imzo qatorlari. Foydalanuvchining lavozimi va bo‘linmasi avtomatik qo‘yiladi. Material shablonga mos kelmasa, bot hujjat yaratmaydi va limitdan yechmaydi.</p>
+            <p className="l-aside" data-rv>
+              Hujjatlar rasmiy ko‘rinishda: Times New Roman, jadvallar va imzo qatorlari. Foydalanuvchining lavozimi va bo‘linmasi avtomatik qo‘yiladi. Material shablonga mos kelmasa, bot hujjat yaratmaydi va limitdan yechmaydi.
+            </p>
           </div>
         </section>
 
         <section className="l-sec l-band" id="guruh">
           <div className="l-wrap l-split">
             <div>
-              <h2>Bo‘lim chatida ham ishlaydi</h2>
-              <p className="intro">Botni guruhga qo‘shing. U faqat o‘z buyruqlariga javob beradi va odamlar suhbatiga aralashmaydi. Topshiriqlar a‘zolarga familiya yoki @username bo‘yicha biriktiriladi.</p>
+              <h2 data-rv>Bo‘lim chatida ham ishlaydi</h2>
+              <p className="intro" data-rv style={i(1)}>
+                Botni guruhga qo‘shing. U faqat o‘z buyruqlariga javob beradi va odamlar suhbatiga aralashmaydi. Topshiriqlar a‘zolarga familiya yoki @username bo‘yicha biriktiriladi.
+              </p>
               <dl className="l-cmds">
-                {CMDS.map(([c, d]) => (
-                  <div key={c}>
+                {CMDS.map(([c, d], n) => (
+                  <div key={c} data-rv style={i(n + 2)}>
                     <dt>{c}</dt>
                     <dd>{d}</dd>
                   </div>
@@ -196,27 +216,34 @@ export default function Landing() {
             </div>
             <div>
               <div className="l-chat" role="img" aria-label="Namuna guruh suhbati: bot bayonnoma va topshiriqlar kartasini chiqaradi">
-                <div className="l-m">
+                <div className="l-m" data-rv style={i(0)}>
                   <b>Aliyeva</b>
                   Reyd jadvalini Karimov tayyorlaydi, 25-dekabrgacha.
                 </div>
-                <div className="l-m b2">
+                <div className="l-m b2" data-rv style={i(1)}>
                   <b>Karimov</b>
                   Qabul qildim, ertaga tashlayman.
                 </div>
-                <div className="l-m">
+                <div className="l-m" data-rv style={i(2)}>
                   <b>Aliyeva</b>
                   <span className="cmd">/bayonnoma</span>
                 </div>
-                <div className="l-m bot">
+                <div className="l-botslot">
+                  <div className="l-typing" data-rv style={i(3)} aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                  <div className="l-m bot" data-rv style={i(7)}>
                   <b>SADOO</b>
                   Bayonnoma tayyor. Topshiriqlar:
                   <ul>
                     <li>Reyd jadvalini tayyorlash, Karimov, 25.12</li>
                   </ul>
-                  <div className="l-actions">
-                    <span>O‘zimga olaman</span>
-                    <span>DOCX</span>
+                    <div className="l-actions">
+                      <span>O‘zimga olaman</span>
+                      <span>DOCX</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -227,11 +254,11 @@ export default function Landing() {
 
         <section className="l-sec">
           <div className="l-wrap l-two">
-            <div>
+            <div data-rv>
               <h2>Ish botda. Sayt arxiv va nazorat uchun.</h2>
               <p>Yangi material, hujjat tayyorlash, guruh buyruqlari va eslatmalar Telegramda bajariladi. Saytda esa tayyor hujjatlaringiz, topshiriqlar holati va tarif limitingiz turadi.</p>
             </div>
-            <div>
+            <div data-rv style={i(1)}>
               <p style={{ marginTop: 0 }}>Kirish parolsiz: Telegramdagi tasdiq yetarli. Ichkarida hujjatlarni yuklab olasiz va bajarilgan topshiriqlarni belgilaysiz.</p>
               <Link href="/kirish" className="s-btn solid">
                 Saytga kirish
@@ -240,12 +267,12 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="l-sec" id="xavfsizlik">
+        <section className="l-sec alt" id="xavfsizlik">
           <div className="l-wrap">
-            <h2>Rasmiy ish uchun mo‘ljallangan</h2>
+            <h2 data-rv>Rasmiy ish uchun mo‘ljallangan</h2>
             <dl className="l-facts" style={{ marginTop: 40 }}>
-              {FACTS.map(([t, d]) => (
-                <div key={t}>
+              {FACTS.map(([t, d], n) => (
+                <div key={t} data-rv style={i(n)}>
                   <dt>{t}</dt>
                   <dd>{d}</dd>
                 </div>
@@ -256,8 +283,8 @@ export default function Landing() {
 
         <section className="l-final">
           <div className="l-wrap">
-            <h2>Birinchi bayonnomani bugun ovozdan yarating.</h2>
-            <div className="l-cta">
+            <h2 data-rv>Birinchi bayonnomani bugun ovozdan yarating.</h2>
+            <div className="l-cta" data-rv style={i(2)}>
               <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid">
                 Botda boshlash
               </a>

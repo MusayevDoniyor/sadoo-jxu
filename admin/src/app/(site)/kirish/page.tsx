@@ -4,12 +4,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Send } from 'lucide-react';
+import { ArrowLeft, CircleCheck, Send, WifiOff } from 'lucide-react';
 import { apiBase } from '../../../lib/api';
 import { BOT_URL } from '../../../lib/site';
 
 type Request = { code: string; pin: string; botUrl: string; expiresAt: number };
-type Phase = 'idle' | 'starting' | 'waiting' | 'expired';
+type Phase = 'idle' | 'starting' | 'waiting' | 'expired' | 'approved';
 
 const POLL_MS = 2000;
 
@@ -19,6 +19,7 @@ export default function SignIn() {
   const [request, setRequest] = useState<Request | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [left, setLeft] = useState(0);
+  const [lost, setLost] = useState(false);
   const generation = useRef(0);
 
   // Already signed in → straight to the cabinet.
@@ -58,10 +59,14 @@ export default function SignIn() {
         if (stopped) return;
         if (res.ok) {
           const { status } = (await res.json()) as { status: 'pending' | 'approved' | 'expired' };
+          setLost(false);
           if (status === 'approved') {
             stopped = true;
-            router.replace('/app');
-            router.refresh();
+            setPhase('approved');
+            setTimeout(() => {
+              router.replace('/app');
+              router.refresh();
+            }, 700);
             return;
           }
           if (status === 'expired') return setPhase('expired');
@@ -71,7 +76,8 @@ export default function SignIn() {
           return setError('Bu akkaunt bloklangan. Administratorga murojaat qiling.');
         }
       } catch {
-        // transient network error: keep polling until the code expires
+        // transient network error: say so, keep polling until the code expires
+        if (!stopped) setLost(true);
       }
       if (!stopped) timer = setTimeout(tick, POLL_MS);
     };
@@ -98,8 +104,14 @@ export default function SignIn() {
         <h1>Saytga kirish</h1>
         <p>Parol kerak emas. Kirish Telegram’dagi SADOO boti orqali tasdiqlanadi.</p>
 
-        {phase === 'waiting' && request ? (
-          <>
+        {phase === 'approved' ? (
+          <div className="s-approved" role="status">
+            <CircleCheck size={40} strokeWidth={1.6} aria-hidden="true" />
+            <b>Tasdiqlandi</b>
+            <span>Kabinet ochilmoqda…</span>
+          </div>
+        ) : phase === 'waiting' && request ? (
+          <div className="s-swap">
             <div className="s-pin" aria-live="polite">
               <small>Botdagi kod shu bilan bir xil bo‘lishi kerak</small>
               <b>{request.pin}</b>
@@ -107,30 +119,37 @@ export default function SignIn() {
             <a href={request.botUrl} target="_blank" rel="noopener noreferrer" className="s-btn solid" style={{ marginTop: 14 }}>
               <Send size={17} /> Telegram’da tasdiqlash
             </a>
-            <div className="s-wait" role="status">
-              <span className="s-dot" /> Tasdiqlash kutilmoqda · {mmss}
-            </div>
+            {lost ? (
+              <div className="s-wait warn" role="status">
+                <WifiOff size={14} aria-hidden="true" /> Aloqa uzildi, qayta ulanmoqda. Kod {mmss} amal qiladi
+              </div>
+            ) : (
+              <div className="s-wait" role="status">
+                <span className="s-dot" /> Tasdiqlash kutilmoqda, {mmss}
+              </div>
+            )}
             <button type="button" className="s-btn outline sm" style={{ marginTop: 14 }} onClick={start}>
               Yangi kod olish
             </button>
-          </>
+          </div>
         ) : (
-          <>
+          <div className="s-swap">
             <ol className="s-auth-steps">
               <li>“Telegram orqali kirish” tugmasini bosing</li>
               <li>Botda ochilgan xabardagi kod saytdagi bilan bir xilligini tekshiring</li>
               <li>“Tasdiqlash” ni bosing, sayt o‘zi ochiladi</li>
             </ol>
-            {phase === 'expired' && <div className="s-err">Kod muddati tugadi. Qaytadan boshlang.</div>}
+            {phase === 'expired' && <div className="s-err warn">Kod muddati tugadi. Yangi kod oling.</div>}
             {error && (
               <div className="s-err" role="alert">
                 {error}
               </div>
             )}
             <button type="button" className="s-btn solid" style={{ marginTop: error || phase === 'expired' ? 16 : 0 }} onClick={start} disabled={phase === 'starting'}>
-              <Send size={17} /> {phase === 'starting' ? 'Tayyorlanmoqda…' : 'Telegram orqali kirish'}
+              {phase === 'starting' ? <i className="s-mini-spin light" aria-hidden="true" /> : <Send size={17} />}{' '}
+              {phase === 'starting' ? 'Tayyorlanmoqda…' : 'Telegram orqali kirish'}
             </button>
-          </>
+          </div>
         )}
 
         <p className="s-note">

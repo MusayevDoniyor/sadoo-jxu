@@ -294,7 +294,18 @@ table.t { width: 100%; border-collapse: collapse; }
 }
 .check:hover { border-color: var(--border-strong); }
 .check.on { border-color: #a6d0ad; background: var(--accent-soft); }
-.check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.check input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; flex-shrink: 0; margin: 0; width: 18px; height: 18px; border-radius: 5px;
+  border: 1.5px solid var(--border-strong); background: var(--surface) center / 12px 12px no-repeat; cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.1s;
+}
+.check:hover input[type='checkbox'] { border-color: var(--accent); }
+.check input[type='checkbox']:active { transform: scale(0.9); }
+.check input[type='checkbox']:checked {
+  background-color: var(--accent); border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 10.5l3.2 3.2L15 6.8'/%3E%3C/svg%3E");
+}
+.check input[type='checkbox']:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-ring); border-color: var(--accent); }
 .check code { margin-left: auto; color: var(--faint); }
 
 .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); }

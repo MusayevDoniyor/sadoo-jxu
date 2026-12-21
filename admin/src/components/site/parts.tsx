@@ -1,18 +1,23 @@
-import { Inbox } from 'lucide-react';
 import { DOC_LABELS, fmtDate, fmtDuration, mediaLabel } from '../../lib/format';
 import { BOT_URL } from '../../lib/site';
-import type { WebDocument, WebTask } from '../../lib/user-api';
+import type { Usage, WebDocument, WebTask } from '../../lib/user-api';
+import { DownloadGroup } from './download';
+import { State } from './state';
 
-export function Meter({ label, used, limit, unit }: { label: string; used: number; limit: number; unit?: string }) {
+export const usagePct = ([used, limit]: Usage) => (limit <= 0 ? 0 : Math.min(100, Math.round((used / limit) * 100)));
+
+export function Meter({ label, usage, unit }: { label: string; usage: Usage; unit?: string }) {
+  const [used, limit] = usage;
   const unlimited = limit <= 0;
-  const pct = unlimited ? 0 : Math.min(100, Math.round((used / limit) * 100));
+  const pct = usagePct(usage);
+  const u = unit ? ` ${unit}` : '';
   return (
     <div>
       <div className="s-meter-top">
         <span>{label}</span>
         <b>
           {used}
-          {unit ? ` ${unit}` : ''} / {unlimited ? 'cheksiz' : `${limit}${unit ? ` ${unit}` : ''}`}
+          {u} / {unlimited ? 'cheksiz' : `${limit}${u}`}
         </b>
       </div>
       <div className="s-meter" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={unlimited ? undefined : limit} aria-valuenow={used}>
@@ -22,20 +27,20 @@ export function Meter({ label, used, limit, unit }: { label: string; used: numbe
   );
 }
 
-export function Empty({ title, text, cta }: { title: string; text: string; cta?: boolean }) {
+export function Empty({ title, text, cta, compact }: { title: string; text: string; cta?: boolean; compact?: boolean }) {
   return (
-    <div className="s-empty">
-      <Inbox size={34} />
-      <b>{title}</b>
-      {text}
-      {cta && (
-        <div>
+    <State
+      title={title}
+      text={text}
+      compact={compact}
+      action={
+        cta && (
           <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid sm">
             Botni ochish
           </a>
-        </div>
-      )}
-    </div>
+        )
+      }
+    />
   );
 }
 
@@ -45,11 +50,11 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   FAILED: { label: 'Xatolik', cls: 'bad' },
 };
 
-export function DocumentCard({ doc }: { doc: WebDocument }) {
+export function DocumentCard({ doc, index = 0 }: { doc: WebDocument; index?: number }) {
   const status = STATUS[doc.status] ?? { label: doc.status, cls: '' };
   const duration = fmtDuration(doc.durationSeconds);
   return (
-    <article className="s-box s-doc-card">
+    <article className="s-box s-doc-card s-enter" style={{ '--i': index } as React.CSSProperties}>
       <div className="s-doc-top">
         <div style={{ minWidth: 0 }}>
           <h3>{doc.title}</h3>
@@ -59,21 +64,23 @@ export function DocumentCard({ doc }: { doc: WebDocument }) {
             {duration && <span>{duration}</span>}
           </div>
         </div>
-        <span className={`s-badge ${status.cls}`}>{status.label}</span>
+        <span className={`s-badge ${status.cls}`}>
+          {doc.status === 'PROCESSING' && <i className="s-pulse-dot" aria-hidden="true" />}
+          {status.label}
+        </span>
       </div>
+      {doc.status === 'PROCESSING' && (
+        <div className="s-progress" aria-label="Material ishlanmoqda">
+          <i />
+        </div>
+      )}
       {doc.summary && <p className="sum">{doc.summary}</p>}
-      {doc.documentTypes.length > 0 ? (
+      {doc.status === 'FAILED' ? (
+        <p className="s-hint bad">Materialni qayta ishlab bo‘lmadi. Uni botga qayta yuboring.</p>
+      ) : doc.documentTypes.length > 0 ? (
         <div className="s-dl">
           {doc.documentTypes.map(type => (
-            <span className="s-dl-group" key={type}>
-              <span>{DOC_LABELS[type] ?? type}</span>
-              <a href={`/api/exports/${doc.id}/documents/${type}?format=PDF`} aria-label={`${DOC_LABELS[type] ?? type}: PDF yuklab olish`}>
-                PDF
-              </a>
-              <a href={`/api/exports/${doc.id}/documents/${type}?format=DOCX`} aria-label={`${DOC_LABELS[type] ?? type}: DOCX yuklab olish`}>
-                DOCX
-              </a>
-            </span>
+            <DownloadGroup key={type} lessonId={doc.id} type={type} label={DOC_LABELS[type] ?? type} />
           ))}
         </div>
       ) : (
@@ -86,10 +93,9 @@ export function DocumentCard({ doc }: { doc: WebDocument }) {
 export function dueInfo(task: WebTask, now = Date.now()) {
   if (!task.dueDate) return task.dueText ? { text: task.dueText, cls: '' } : null;
   const due = new Date(task.dueDate).getTime();
-  const days = Math.ceil((due - now) / 86_400_000);
   const date = fmtDate(task.dueDate);
   if (task.status !== 'OPEN') return { text: date, cls: '' };
-  if (due < now) return { text: `${date} · muddati o‘tgan`, cls: 'bad' };
-  if (days <= 1) return { text: `${date} · bugun/ertaga`, cls: 'warn' };
+  if (due < now) return { text: `${date}, muddati o‘tgan`, cls: 'bad' };
+  if (due - now <= 2 * 86_400_000) return { text: `${date}, muddat yaqin`, cls: 'warn' };
   return { text: date, cls: '' };
 }

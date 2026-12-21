@@ -18,13 +18,13 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           <Empty title="Hozircha hujjat yo‘q" text="Botga ovozli xabar yoki matn yuboring, natija shu yerda paydo bo‘ladi." cta />
         </div>
       ) : (
-        data.items.map(doc => <DocumentCard key={doc.id} doc={doc} />)
+        data.items.map((doc, i) => <DocumentCard key={doc.id} doc={doc} index={i} />)
       )}
       {data.pages > 1 && (
         <nav className="s-pager" aria-label="Sahifalar">
           {page > 1 ? (
             <Link href={`/app/hujjatlar?page=${page - 1}`} className="s-btn outline sm">
-              ← Oldingi
+              Oldingi
             </Link>
           ) : (
             <span />
@@ -34,7 +34,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
           </span>
           {page < data.pages ? (
             <Link href={`/app/hujjatlar?page=${page + 1}`} className="s-btn outline sm">
-              Keyingi →
+              Keyingi
             </Link>
           ) : (
             <span />
