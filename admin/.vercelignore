@@ -1,0 +1,7 @@
+# Never upload local env files with `vercel deploy`; the project gets its env from Vercel settings.
+
+.env
+.env.\*
+!.env.example
+node_modules
+.next

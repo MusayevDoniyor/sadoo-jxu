@@ -285,10 +285,20 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
     if (!from || from.is_bot) return;
     const settings = await this.systemSettings();
     // In a group the bot does not post status notices for everyone to see; it only answers the button press.
+    // In a group a button press gets a popup and a command gets a reply under it (never a silent drop).
     const notice = (text: string) =>
-      ctx.state.group
-        ? ctx.answerCbQuery(text).catch(() => {})
-        : ctx.reply(text).catch(() => {});
+      ctx.state.group && ctx.callbackQuery
+        ? ctx.answerCbQuery(text, { show_alert: true }).catch(() => {})
+        : ctx.state.group && ctx.message
+          ? ctx
+              .reply(text, {
+                reply_parameters: {
+                  message_id: ctx.message.message_id,
+                  allow_sending_without_reply: true,
+                },
+              })
+              .catch(() => {})
+          : ctx.reply(text).catch(() => {});
     if (settings.maintenance || !settings.botEnabled) {
       await notice(t("uz", "maintenance"));
       return;
@@ -1473,7 +1483,19 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
       (await this.groups.findByChat(chat.id)) ??
       (await this.groups.upsert(chat.id, chat.title ?? "Guruh"));
     if (!group.isActive) {
-      if (kind === "callback") await ctx.answerCbQuery().catch(() => {});
+      // Blocked from the admin panel: say so when someone calls the bot, instead of staying silent.
+      const text = t(normalizeLang(group.language), "g.blocked");
+      if (kind === "callback")
+        await ctx.answerCbQuery(text, { show_alert: true }).catch(() => {});
+      else
+        await ctx
+          .reply(text, {
+            reply_parameters: {
+              message_id: (ctx.message as { message_id: number }).message_id,
+              allow_sending_without_reply: true,
+            },
+          })
+          .catch(() => {});
       return;
     }
     if (!group.botPresent)
@@ -2429,6 +2451,7 @@ export class BotService implements OnModuleInit, OnModuleDestroy {
       if (ok) sent.push(task.id);
     }
     if (sent.length) await this.tasks.markReminded(sent);
+    if (due.length) this.logger.log(`Task reminders: ${sent.length} of ${due.length} sent`);
   }
 
   // ------------------------------------------------------------------ utils
