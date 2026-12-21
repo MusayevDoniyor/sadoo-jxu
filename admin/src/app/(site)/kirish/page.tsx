@@ -96,7 +96,7 @@ export default function SignIn() {
         </Link>
 
         <h1>Saytga kirish</h1>
-        <p>Parol kerak emas — kirish Telegram’dagi SADOO boti orqali tasdiqlanadi.</p>
+        <p>Parol kerak emas. Kirish Telegram’dagi SADOO boti orqali tasdiqlanadi.</p>
 
         {phase === 'waiting' && request ? (
           <>
@@ -119,7 +119,7 @@ export default function SignIn() {
             <ol className="s-auth-steps">
               <li>“Telegram orqali kirish” tugmasini bosing</li>
               <li>Botda ochilgan xabardagi kod saytdagi bilan bir xilligini tekshiring</li>
-              <li>“Tasdiqlash” ni bosing — sayt o‘zi ochiladi</li>
+              <li>“Tasdiqlash” ni bosing, sayt o‘zi ochiladi</li>
             </ol>
             {phase === 'expired' && <div className="s-err">Kod muddati tugadi. Qaytadan boshlang.</div>}
             {error && (

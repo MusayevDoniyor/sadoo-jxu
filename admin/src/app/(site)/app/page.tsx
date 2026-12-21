@@ -5,7 +5,7 @@ import { fmtDate } from '../../../lib/format';
 import { BOT_URL } from '../../../lib/site';
 import { getMe, userApi, WebDocuments, WebTasks } from '../../../lib/user-api';
 
-export const metadata = { title: 'Kabinet — SADOO' };
+export const metadata = { title: 'Kabinet | SADOO' };
 
 export default async function Overview() {
   const [me, docs, tasks] = await Promise.all([getMe(), userApi<WebDocuments>('/web/documents?page=1'), userApi<WebTasks>('/web/tasks')]);
@@ -16,7 +16,7 @@ export default async function Overview() {
   return (
     <>
       <div className="s-page-head">
-        <h1>Salom{first ? `, ${first}` : ''} 👋</h1>
+        <h1>Salom{first ? `, ${first}` : ''}</h1>
         <p>{sub || 'Hujjatlaringiz, topshiriqlaringiz va tarif limitlaringiz.'}</p>
       </div>
 
@@ -24,7 +24,7 @@ export default async function Overview() {
         <div>
           <div className="s-bot-cta">
             <p>
-              <b>Yangi material yuborish — botda</b>
+              <b>Yangi materialni botda yuboring</b>
               Ovozli xabar, audio, video, PDF yoki matn yuboring, hujjat shu yerda paydo bo‘ladi.
             </p>
             <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid">
@@ -60,7 +60,7 @@ export default async function Overview() {
 
         <aside>
           <section className="s-box s-plan">
-            <span className="s-label">Tarif</span>
+            <span className="s-plan-tag">Tarif</span>
             <h2>{planName}</h2>
             <small>{me.plan.expiresAt ? `${fmtDate(me.plan.expiresAt)} gacha` : 'Muddatsiz'}</small>
             <div className="s-meters">

@@ -1,7 +1,7 @@
 import { TaskList } from '../../../../components/site/task-list';
 import { userApi, WebTasks } from '../../../../lib/user-api';
 
-export const metadata = { title: 'Topshiriqlar — SADOO' };
+export const metadata = { title: 'Topshiriqlar | SADOO' };
 
 export default async function TasksPage() {
   const tasks = await userApi<WebTasks>('/web/tasks');

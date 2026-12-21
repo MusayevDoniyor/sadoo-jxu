@@ -1,352 +1,278 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Check, FileText, Languages, ListChecks, LockKeyhole, Mic, Play, ShieldCheck, UsersRound, LayoutDashboard } from 'lucide-react';
-import { BOT_URL, BOT_USERNAME, REPO_URL } from '../../lib/site';
+import { Play } from 'lucide-react';
+import { BOT_URL, REPO_URL } from '../../lib/site';
+import './landing.css';
 
 export const metadata: Metadata = {
-  title: 'SADOO — ovozdan tayyor hujjatgacha',
-  description: 'IIV xodimlari uchun Telegram bot: o‘zbek nutqini matnga aylantiradi, topshiriqlarni ajratadi va imzolashga tayyor hujjat yaratadi.',
+  title: 'SADOO: ovozli xabardan imzolanadigan hujjat',
+  description: 'IIV xodimlari uchun Telegram bot. O‘zbek nutqini matnga aylantiradi, topshiriqlarni ajratadi va bayonnoma, javob xati kabi hujjatlarni DOCX yoki PDF qilib beradi.',
 };
 
-const WAVE = [9, 16, 24, 12, 20, 28, 14, 22, 10, 26, 18, 8, 24, 30, 16, 12, 22, 14, 26, 10, 18, 24, 12, 20];
+// Bar heights and delays are fixed so server and client render the same markup.
+const BARS = [0.35, 0.6, 0.9, 0.5, 0.75, 1, 0.55, 0.8, 0.4, 0.95, 0.65, 0.3, 0.85, 1, 0.6, 0.45, 0.8, 0.5, 0.9, 0.35, 0.7, 0.55];
 
 const STEPS = [
-  { title: 'Ovoz yuboring', text: 'Botga ovozli xabar, majlis yozuvi, video, rasm, PDF yoki oddiy matn yuboring. O‘zbek, rus va ingliz tillari qo‘llab-quvvatlanadi.' },
-  { title: 'SADOO tahlil qiladi', text: 'Nutq matnga aylanadi, qisqa xulosa, asosiy fikrlar va ijrochi hamda muddat ko‘rsatilgan topshiriqlar ajratiladi.' },
-  { title: 'Hujjat tayyor', text: 'Kerakli hujjat turini tanlang — DOCX yoki PDF ni yuklab oling, tekshiring va imzolang.' },
-];
-
-const FEATURES = [
-  { icon: Mic, title: 'O‘zbek nutqini tushunadi', text: 'Ovozli xabar va yozuvlar aniq matnga aylanadi. Lavozim va bo‘linma nomlari hujjatga avtomatik qo‘yiladi.' },
-  {
-    icon: FileText,
-    title: 'Rasmiy hujjat shablonlari',
-    text: 'Bayonnoma, murojaat javobi, tushuntirish xati, kunlik hisobot — Times New Roman, jadvallar va imzo qatorlari bilan.',
-  },
-  { icon: ListChecks, title: 'Topshiriqlar va eslatmalar', text: 'Har bir topshiriq ijrochi va muddat bilan saqlanadi. Muddat yaqinlashganda bot o‘zi eslatadi.' },
-  { icon: UsersRound, title: 'Bo‘lim guruhlari uchun', text: 'Botni ish guruhiga qo‘shing: bitta buyruq bilan yozishma bayonnomaga, vazifalar esa a’zolarga aylanadi.' },
-  { icon: LayoutDashboard, title: 'Boshqaruv paneli', text: 'Rahbariyat uchun hujjatlar, ijro holati va murojaatlar bo‘yicha dashboard, rollar va faollik jurnali.' },
-  { icon: ShieldCheck, title: 'Xavfsizlik birinchi o‘rinda', text: 'Rollar bo‘yicha ruxsatlar, urinishlar cheklovi, AI uchun himoya filtri va har bir o‘zgarishning jurnali.' },
+  { title: 'Ovoz yoki material yuborasiz', text: 'Ovozli xabar, audio, video, rasm, PDF yoki oddiy matn. Bot nutqni matnga aylantiradi.' },
+  { title: 'Bot ajratib beradi', text: 'Qisqa xulosa, asosiy fikrlar va topshiriqlar. Har bir topshiriqda ijrochi va muddat bor, muddat yaqinlashganda bot eslatadi.' },
+  { title: 'Hujjatni tanlaysiz', text: 'Kerakli shablon tanlanadi, hujjat DOCX yoki PDF bo‘lib keladi. Siz tekshirasiz va imzolaysiz.' },
 ];
 
 const DOCS = [
-  { e: '📋', name: 'Majlis bayonnomasi', text: 'Qarorlar va topshiriqlar bilan' },
-  { e: '📨', name: 'Murojaat kartochkasi', text: 'Tasnif, shoshilinchlik va javob xati' },
-  { e: '✍️', name: 'Tushuntirish xati', text: 'Rasmiy shaklda, imzo uchun tayyor' },
-  { e: '📊', name: 'Kunlik hisobot', text: 'Kun davomidagi ishlar xulosasi' },
-  { e: '🔎', name: 'Firibgarlik tekshiruvi', text: 'Gumonli holatlar belgilari tahlili' },
+  ['Majlis bayonnomasi', 'Xizmat yig‘ilishi yozuvi', 'Qarorlar, topshiriqlar, imzo qatorlari'],
+  ['Murojaat kartochkasi', 'Fuqaroning murojaati', 'Tasnif, shoshilinchlik darajasi, javob xati'],
+  ['Tushuntirish xati', 'Voqea haqida ovozli tushuntirish', 'Rasmiy shakldagi xat'],
+  ['Kunlik hisobot', 'Kun davomidagi ishlar', 'Qisqa yozma hisobot'],
+  ['Firibgarlik tekshiruvi', 'Gumonli xabar yoki suhbat', 'Belgilar tahlili'],
 ];
 
 const CMDS = [
-  ['/bayonnoma', 'Yozishmaga javob sifatida yuboring — xulosa, asosiy fikrlar va topshiriqlar kartasi chiqadi.'],
-  ['/hujjat', 'Kerakli hujjat turini tanlang va guruhga yoki shaxsiy chatga oling.'],
-  ['/topshiriqlar', 'Guruhdagi ochiq vazifalar. A’zo “o‘zimga olaman” tugmasi bilan vazifani oladi.'],
-  ['/sozlamalar', 'Guruh tili, fayllar qayerga tushishi, kim ishlatishi va eslatmalar (adminlar uchun).'],
+  ['/bayonnoma', 'Yozishmaga javob sifatida yuboriladi. Xulosa, asosiy fikrlar va topshiriqlar chiqadi.'],
+  ['/hujjat', 'Hujjat turini tanlaysiz, fayl guruhga yoki shaxsiy chatga tushadi.'],
+  ['/topshiriqlar', 'Guruhdagi ochiq vazifalar. A‘zo “o‘zimga olaman” tugmasi bilan vazifani oladi.'],
+  ['/sozlamalar', 'Guruh tili, fayllar qayerga tushishi, kim ishlatishi va eslatmalar. Faqat adminlar uchun.'],
+];
+
+const FACTS = [
+  ['Kirish', 'Sayt parol so‘ramaydi. Kirish Telegramdagi tasdiq bilan bajariladi. Kod 5 daqiqa amal qiladi va bir marta ishlaydi.'],
+  ['Ruxsatlar', 'Administratorlar faqat o‘z roliga berilgan ruxsatlar doirasida ishlaydi.'],
+  ['Jurnal', 'Har bir o‘zgarish faollik jurnaliga yoziladi.'],
+  ['Inson nazorati', 'Hujjat AI loyihasi sifatida beriladi. Uni xodim tekshiradi va imzolaydi. Material mos kelmasa, hujjat yaratilmaydi.'],
 ];
 
 export default function Landing() {
   return (
-    <>
-      <header className="s-head">
-        <div className="s-wrap">
-          <Link href="/" className="s-logo" aria-label="SADOO bosh sahifa">
-            <Image src="/logo-mark.png" alt="" width={32} height={32} priority />
+    <div className="l-root">
+      <header className="l-head">
+        <div className="l-wrap">
+          <Link href="/" className="s-logo" aria-label="SADOO, bosh sahifa">
+            <Image src="/logo-mark.png" alt="" width={30} height={30} priority />
             SADOO
           </Link>
-          <nav className="s-nav" aria-label="Bo‘limlar">
+          <nav className="l-nav" aria-label="Bo‘limlar">
             <a href="#qanday">Qanday ishlaydi</a>
-            <a href="#imkoniyatlar">Imkoniyatlar</a>
-            <a href="#guruh">Guruh rejimi</a>
+            <a href="#hujjatlar">Hujjatlar</a>
+            <a href="#guruh">Guruhda</a>
             <a href="#xavfsizlik">Xavfsizlik</a>
           </nav>
-          <div className="s-head-actions">
-            <Link href="/kirish" className="s-btn ghost sm">
+          <div className="l-head-actions">
+            <Link href="/kirish" className="l-link">
               Saytga kirish
             </Link>
-            <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn primary sm">
-              Botni ochish
+            <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid sm">
+              Botda boshlash
             </a>
           </div>
         </div>
       </header>
 
-      <section className="s-hero">
-        <div className="s-wrap">
-          <div>
-            <span className="s-label">IIV xodimlari uchun · Telegram bot</span>
-            <h1>
-              Ovozdan — <em>tayyor hujjatgacha</em>.
-            </h1>
-            <p className="s-sub">
-              Ovozli xabar yuboring. SADOO o‘zbek nutqini matnga aylantiradi, topshiriqlarni ajratadi va imzolashga tayyor bayonnoma, murojaat javobi yoki tushuntirish xatini
-              yaratadi.
-            </p>
-            <div className="s-cta">
-              <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn primary">
-                Telegram’da boshlash <ArrowRight size={18} />
-              </a>
-              <Link href="/kirish" className="s-btn ghost">
-                Saytga kirish
-              </Link>
-            </div>
-            <div className="s-hero-meta">
-              <span>O‘zbek · Rus · Ingliz</span>
-              <span>DOCX · PDF</span>
-              <span>Guruh rejimi</span>
-            </div>
-          </div>
-
-          <div className="s-phone" aria-hidden="true">
-            <div className="s-phone-bar">
-              <Image src="/logo-mark.png" alt="" width={30} height={30} />
-              <div>
-                <b>SADOO</b>
-                <small>@{BOT_USERNAME}</small>
+      <main>
+        <section className="l-hero">
+          <div className="l-wrap">
+            <div>
+              <h1>
+                Ovozli xabar yuboring.
+                <br />
+                Imzolanadigan hujjat oling.
+              </h1>
+              <p className="lede">Xizmat yig‘ilishi yoki fuqaro murojaatini botga ovoz bilan ayting. Bayonnoma, javob xati va topshiriqlar tayyor holda qaytadi.</p>
+              <div className="l-cta">
+                <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid">
+                  Botda boshlash
+                </a>
+                <Link href="/kirish" className="l-link">
+                  Saytga kirish
+                </Link>
               </div>
+              <p className="l-fine">O‘zbek, rus va ingliz tillarida ishlaydi. Telegramda, alohida ilova o‘rnatish shart emas.</p>
             </div>
-            <div className="s-chat">
-              <div className="s-msg out">
-                <div className="s-voice">
-                  <span className="s-play">
-                    <Play size={13} fill="currentColor" />
+
+            <div>
+              <div className="l-stage">
+                <div className="l-voice" aria-hidden="true">
+                  <span className="l-play">
+                    <Play size={14} fill="currentColor" />
                   </span>
-                  <span className="s-wave">
-                    {WAVE.map((h, i) => (
-                      <i key={i} style={{ height: h, animationDelay: `${(i % 8) * 0.12}s` }} />
+                  <span className="l-bars">
+                    {BARS.map((h, i) => (
+                      <i key={i} style={{ '--h': h, '--d': `${(i % 7) * -0.17}s` } as React.CSSProperties} />
                     ))}
                   </span>
                   <small>0:42</small>
                 </div>
-              </div>
-              <div className="s-msg in">
-                <h4>📋 Majlis bayonnomasi</h4>
-                Hududda profilaktika choralari rejasi muhokama qilindi, ijrochilar va muddatlar belgilandi.
-                <ul>
-                  <li>Reyd jadvalini tayyorlash — 25.12</li>
-                  <li>Natijalar bo‘yicha hisobot — 27.12</li>
-                </ul>
-                <div className="s-msg-btns">
-                  <span>PDF</span>
-                  <span>DOCX</span>
-                  <span>📌 Topshiriqlar</span>
+
+                <div className="l-sheet" role="img" aria-label="Namuna: ovozli xabardan yaratilgan bayonnoma varag‘i">
+                  <div data-w="l1" className="ttl">
+                    BAYONNOMA № 14
+                  </div>
+                  <div data-w="l2" className="sub">
+                    Xizmat yig‘ilishi, 21 dekabr 2026, 09:30
+                  </div>
+                  <p data-w="l3">
+                    <b>Eshitildi:</b> hududda profilaktika choralari rejasi.
+                  </p>
+                  <p data-w="l4" style={{ marginBottom: 4 }}>
+                    <b>Qaror qilindi:</b>
+                  </p>
+                  <ol>
+                    <li data-w="l5">Reyd jadvali tayyorlansin. Mas‘ul: Karimov. Muddat: 25.12.</li>
+                    <li data-w="l6">Natijalar bo‘yicha hisobot topshirilsin. Mas‘ul: Aliyeva. Muddat: 27.12.</li>
+                  </ol>
+                  <div data-w="l7" className="l-sign">
+                    <span>Raislik qiluvchi</span>
+                    <span>Kotib</span>
+                  </div>
+                  <div className="l-stamp" aria-hidden="true">
+                    <div>
+                      SADOO
+                      <small>TAYYOR</small>
+                    </div>
+                  </div>
                 </div>
               </div>
+              <p className="l-caption">Namuna. Bot 42 soniyalik ovozli xabardan shu varaqni yaratadi, matn esa DOCX yoki PDF bo‘lib yuklanadi.</p>
             </div>
-            <div className="s-sample">Namuna</div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <div className="s-facts">
-        <div className="s-wrap">
-          <div className="s-fact">
-            <b>5</b>
-            <span>tayyor hujjat shabloni</span>
+        <section className="l-sec" id="qanday">
+          <div className="l-wrap l-split">
+            <div>
+              <h2>Qo‘lda yozish o‘rniga bitta xabar</h2>
+              <p className="intro">Majlisdan keyin bayonnoma yozish, topshiriqlarni daftarga ko‘chirish va muddatlarni eslab yurish kerak emas.</p>
+            </div>
+            <ol className="l-steps">
+              {STEPS.map(s => (
+                <li key={s.title}>
+                  <div>
+                    <h3>{s.title}</h3>
+                    <p>{s.text}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
-          <div className="s-fact">
-            <b>3</b>
-            <span>til: o‘zbek, rus, ingliz</span>
-          </div>
-          <div className="s-fact">
-            <b>DOCX · PDF</b>
-            <span>imzolashga tayyor format</span>
-          </div>
-          <div className="s-fact">
-            <b>Telegram</b>
-            <span>alohida ilova o‘rnatish shart emas</span>
-          </div>
-        </div>
-      </div>
+        </section>
 
-      <section className="s-section" id="qanday">
-        <div className="s-wrap">
-          <div className="s-section-head">
-            <span className="s-label" style={{ color: 'var(--accent)' }}>
-              Qanday ishlaydi
-            </span>
-            <h2 className="s-h2">Uch qadam, daqiqalar ichida</h2>
-            <p className="s-lead">Qo‘lda yozish, qayta terish va topshiriqlarni daftarda yuritish o‘rniga — bitta xabar.</p>
+        <section className="l-sec" id="hujjatlar">
+          <div className="l-wrap">
+            <h2>Beshta hujjat shabloni</h2>
+            <table className="l-table">
+              <thead>
+                <tr>
+                  <th scope="col">Hujjat</th>
+                  <th scope="col">Nimadan tayyorlanadi</th>
+                  <th scope="col">Ichida nima bor</th>
+                </tr>
+              </thead>
+              <tbody>
+                {DOCS.map(([name, from, inside]) => (
+                  <tr key={name}>
+                    <td>{name}</td>
+                    <td>{from}</td>
+                    <td>{inside}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="l-aside">Hujjatlar rasmiy ko‘rinishda: Times New Roman, jadvallar va imzo qatorlari. Foydalanuvchining lavozimi va bo‘linmasi avtomatik qo‘yiladi. Material shablonga mos kelmasa, bot hujjat yaratmaydi va limitdan yechmaydi.</p>
           </div>
-          <div className="s-steps">
-            {STEPS.map(s => (
-              <div className="s-step" key={s.title}>
-                <h3>{s.title}</h3>
-                <p>{s.text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="s-section alt" id="imkoniyatlar">
-        <div className="s-wrap">
-          <div className="s-section-head">
-            <span className="s-label" style={{ color: 'var(--accent)' }}>
-              Imkoniyatlar
-            </span>
-            <h2 className="s-h2">Xodim uchun qulay, rahbar uchun shaffof</h2>
-          </div>
-          <div className="s-grid">
-            {FEATURES.map(f => (
-              <div className="s-card" key={f.title}>
-                <div className="s-ico">
-                  <f.icon size={22} />
+        <section className="l-sec l-band" id="guruh">
+          <div className="l-wrap l-split">
+            <div>
+              <h2>Bo‘lim chatida ham ishlaydi</h2>
+              <p className="intro">Botni guruhga qo‘shing. U faqat o‘z buyruqlariga javob beradi va odamlar suhbatiga aralashmaydi. Topshiriqlar a‘zolarga familiya yoki @username bo‘yicha biriktiriladi.</p>
+              <dl className="l-cmds">
+                {CMDS.map(([c, d]) => (
+                  <div key={c}>
+                    <dt>{c}</dt>
+                    <dd>{d}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div>
+              <div className="l-chat" role="img" aria-label="Namuna guruh suhbati: bot bayonnoma va topshiriqlar kartasini chiqaradi">
+                <div className="l-m">
+                  <b>Aliyeva</b>
+                  Reyd jadvalini Karimov tayyorlaydi, 25-dekabrgacha.
                 </div>
-                <h3>{f.title}</h3>
-                <p>{f.text}</p>
+                <div className="l-m b2">
+                  <b>Karimov</b>
+                  Qabul qildim, ertaga tashlayman.
+                </div>
+                <div className="l-m">
+                  <b>Aliyeva</b>
+                  <span className="cmd">/bayonnoma</span>
+                </div>
+                <div className="l-m bot">
+                  <b>SADOO</b>
+                  Bayonnoma tayyor. Topshiriqlar:
+                  <ul>
+                    <li>Reyd jadvalini tayyorlash, Karimov, 25.12</li>
+                  </ul>
+                  <div className="l-actions">
+                    <span>O‘zimga olaman</span>
+                    <span>DOCX</span>
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="s-section">
-        <div className="s-wrap">
-          <div className="s-section-head">
-            <span className="s-label" style={{ color: 'var(--accent)' }}>
-              Hujjat turlari
-            </span>
-            <h2 className="s-h2">Kundalik ishning asosiy hujjatlari</h2>
-          </div>
-          <div className="s-docs">
-            {DOCS.map(d => (
-              <div className="s-doc" key={d.name}>
-                <span className="e">{d.e}</span>
-                <b>{d.name}</b>
-                <small>{d.text}</small>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="s-section s-group" id="guruh">
-        <div className="s-wrap">
-          <div>
-            <span className="s-label">Guruh rejimi</span>
-            <h2 className="s-h2" style={{ margin: '14px 0 14px' }}>
-              Bo‘lim chatini ish quroliga aylantiring
-            </h2>
-            <p className="s-lead">
-              Botni guruhga qo‘shing. U faqat o‘z buyruqlariga javob beradi, odamlar suhbatiga aralashmaydi. Topshiriqlar a’zolarga familiya yoki @username bo‘yicha biriktiriladi.
-            </p>
-          </div>
-          <div className="s-cmds">
-            {CMDS.map(([c, d]) => (
-              <div className="s-cmd" key={c}>
-                <code>{c}</code>
-                <span>{d}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="s-section alt">
-        <div className="s-wrap">
-          <div className="s-two">
-            <div className="s-panel main">
-              <span className="s-label">Asosiy ish — botda</span>
-              <h3>Material yuborish va hujjat olish</h3>
-              <p>Hamma narsa Telegram’da: yangi material, hujjat tayyorlash, topshiriqlar, guruh buyruqlari va eslatmalar.</p>
-              <ul className="s-ticks">
-                <li>
-                  <Check size={16} /> Ilova o‘rnatish va parol shart emas
-                </li>
-                <li>
-                  <Check size={16} /> Telegram akkaunti — yagona kirish
-                </li>
-                <li>
-                  <Check size={16} /> Telefon va kompyuterda bir xil ishlaydi
-                </li>
-              </ul>
-              <div className="s-cta">
-                <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn primary">
-                  Botni ochish <ArrowRight size={18} />
-                </a>
-              </div>
-            </div>
-            <div className="s-panel">
-              <span className="s-label" style={{ color: 'var(--accent)' }}>
-                Sayt — shaxsiy kabinet
-              </span>
-              <h3>Hujjatlar va topshiriqlar bir joyda</h3>
-              <p>Telegram orqali kiring: tayyor hujjatlarni DOCX/PDF qilib yuklab oling, topshiriqlar holatini belgilang va tarif limitingizni kuzating.</p>
-              <ul className="s-ticks">
-                <li>
-                  <Check size={16} color="var(--accent)" /> Parolsiz, bot orqali tasdiqlanadigan kirish
-                </li>
-                <li>
-                  <Check size={16} color="var(--accent)" /> Barcha hujjatlar va xulosalar tarixi
-                </li>
-                <li>
-                  <Check size={16} color="var(--accent)" /> Ochiq va bajarilgan topshiriqlar
-                </li>
-              </ul>
-              <div className="s-cta">
-                <Link href="/kirish" className="s-btn solid">
-                  Saytga kirish
-                </Link>
-              </div>
+              <p className="l-chat-note">Namuna suhbat.</p>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="s-section" id="xavfsizlik">
-        <div className="s-wrap">
-          <div className="s-section-head">
-            <span className="s-label" style={{ color: 'var(--accent)' }}>
-              Xavfsizlik
-            </span>
-            <h2 className="s-h2">Rasmiy ish uchun mos qurilgan</h2>
-          </div>
-          <div className="s-grid">
-            <div className="s-card">
-              <div className="s-ico">
-                <LockKeyhole size={22} />
-              </div>
-              <h3>Parolsiz kirish</h3>
-              <p>Saytga kirish Telegram’dagi tasdiq orqali amalga oshadi. Kod 5 daqiqa amal qiladi va bir marta ishlaydi.</p>
+        <section className="l-sec">
+          <div className="l-wrap l-two">
+            <div>
+              <h2>Ish botda. Sayt arxiv va nazorat uchun.</h2>
+              <p>Yangi material, hujjat tayyorlash, guruh buyruqlari va eslatmalar Telegramda bajariladi. Saytda esa tayyor hujjatlaringiz, topshiriqlar holati va tarif limitingiz turadi.</p>
             </div>
-            <div className="s-card">
-              <div className="s-ico">
-                <ShieldCheck size={22} />
-              </div>
-              <h3>Rollar va jurnal</h3>
-              <p>Administratorlar faqat o‘z ruxsatlari doirasida ishlaydi. Har bir o‘zgarish faollik jurnaliga yoziladi.</p>
-            </div>
-            <div className="s-card">
-              <div className="s-ico">
-                <Languages size={22} />
-              </div>
-              <h3>Inson nazorati</h3>
-              <p>Hujjatlar AI loyihasi sifatida beriladi: xodim tekshiradi va imzolaydi. Mos kelmagan material hujjatga aylantirilmaydi.</p>
+            <div>
+              <p style={{ marginTop: 0 }}>Kirish parolsiz: Telegramdagi tasdiq yetarli. Ichkarida hujjatlarni yuklab olasiz va bajarilgan topshiriqlarni belgilaysiz.</p>
+              <Link href="/kirish" className="s-btn solid">
+                Saytga kirish
+              </Link>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="s-final">
-        <div className="s-wrap">
-          <h2>Keyingi majlis bayonnomasini ovozdan yarating</h2>
-          <p>Botni oching va birinchi ovozli xabaringizni yuboring.</p>
-          <div className="s-cta">
-            <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn primary">
-              Telegram’da boshlash <ArrowRight size={18} />
-            </a>
-            <Link href="/kirish" className="s-btn ghost">
-              Saytga kirish
-            </Link>
+        <section className="l-sec" id="xavfsizlik">
+          <div className="l-wrap">
+            <h2>Rasmiy ish uchun mo‘ljallangan</h2>
+            <dl className="l-facts" style={{ marginTop: 40 }}>
+              {FACTS.map(([t, d]) => (
+                <div key={t}>
+                  <dt>{t}</dt>
+                  <dd>{d}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <footer className="s-foot">
-        <div className="s-wrap">
-          <span>SADOO · “Jamoat xavfsizligi – 2026” hackathoni uchun ishlab chiqilgan · Jamoa Bitrix</span>
-          <span style={{ display: 'flex', gap: 18 }}>
+        <section className="l-final">
+          <div className="l-wrap">
+            <h2>Birinchi bayonnomani bugun ovozdan yarating.</h2>
+            <div className="l-cta">
+              <a href={BOT_URL} target="_blank" rel="noopener noreferrer" className="s-btn solid">
+                Botda boshlash
+              </a>
+              <Link href="/kirish" className="l-link">
+                Saytga kirish
+              </Link>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="l-foot">
+        <div className="l-wrap">
+          <span>SADOO. “Jamoat xavfsizligi 2026” hackathoni uchun ishlab chiqilgan, jamoa Bitrix.</span>
+          <span style={{ display: 'flex', gap: 22 }}>
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
               GitHub
             </a>
@@ -354,6 +280,6 @@ export default function Landing() {
           </span>
         </div>
       </footer>
-    </>
+    </div>
   );
 }

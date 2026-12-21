@@ -67,10 +67,10 @@ export function DocumentCard({ doc }: { doc: WebDocument }) {
           {doc.documentTypes.map(type => (
             <span className="s-dl-group" key={type}>
               <span>{DOC_LABELS[type] ?? type}</span>
-              <a href={`/api/exports/${doc.id}/documents/${type}?format=PDF`} aria-label={`${DOC_LABELS[type] ?? type} — PDF yuklab olish`}>
+              <a href={`/api/exports/${doc.id}/documents/${type}?format=PDF`} aria-label={`${DOC_LABELS[type] ?? type}: PDF yuklab olish`}>
                 PDF
               </a>
-              <a href={`/api/exports/${doc.id}/documents/${type}?format=DOCX`} aria-label={`${DOC_LABELS[type] ?? type} — DOCX yuklab olish`}>
+              <a href={`/api/exports/${doc.id}/documents/${type}?format=DOCX`} aria-label={`${DOC_LABELS[type] ?? type}: DOCX yuklab olish`}>
                 DOCX
               </a>
             </span>

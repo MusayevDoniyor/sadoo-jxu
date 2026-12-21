@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { CabinetNav } from '../../../components/site/cabinet-nav';
 import { getMe } from '../../../lib/user-api';
 
-export const metadata: Metadata = { title: 'Kabinet — SADOO', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'Kabinet | SADOO', robots: { index: false, follow: false } };
 
 export default async function CabinetLayout({ children }: { children: React.ReactNode }) {
   const me = await getMe();
