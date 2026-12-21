@@ -1,174 +1,250 @@
-# SADOO — ovozdan tayyor rasmiy hujjatgacha
+# SADOO — ovozli xabardan imzolanadigan hujjatgacha
 
 [![CI](https://github.com/MusayevDoniyor/sadoo-jxu/actions/workflows/ci.yml/badge.svg)](https://github.com/MusayevDoniyor/sadoo-jxu/actions/workflows/ci.yml)
 
-**"Jamoat xavfsizligi – 2026" xakatoni · "Bitrix" jamoasi**
+**“Jamoat xavfsizligi – 2026” hackathoni · “Bitrix” jamoasi**
 
-Xodim Telegram botga **gapiradi** — SADOO o'zbek nutqini matnga aylantiradi, **rasmiy hujjat loyihasini** (DOCX/PDF)
-tayyorlaydi va undagi **topshiriqlarni** ajratib, muddatini nazorat qiladi. Rahbar esa boshqaruv panelida hujjatlar,
-kechikkan topshiriqlar va murojaatlar statistikasini ko'radi.
+IIV xodimi Telegram botga **gapiradi**. SADOO o‘zbek nutqini matnga aylantiradi, **rasmiy hujjat loyihasini**
+(DOCX/PDF) tayyorlaydi va undagi **topshiriqlarni** ijrochi va muddat bilan ajratib, ijrosini nazorat qiladi.
+Xodim natijalarni saytdagi shaxsiy kabinetda ko‘radi, rahbar esa boshqaruv panelida ijro va murojaatlar statistikasini kuzatadi.
 
-> AI faqat **qoralama** tayyorlaydi. Hujjatni xodim tekshiradi va imzolaydi — yakuniy qaror insonda.
-
----
-
-## Bir daqiqada sinab ko'ring
+> AI faqat **loyiha** tayyorlaydi. Hujjatni xodim tekshiradi va imzolaydi, yakuniy qaror insonda qoladi.
 
 | | Havola |
 |---|---|
 | Telegram bot | [@sadoouzBot](https://t.me/sadoouzBot) |
-| Sayt (landing + shaxsiy kabinet) | https://sadoo-jxu.vercel.app — Telegram bot orqali kirish (parolsiz) |
-| Boshqaruv paneli | https://sadoo-jxu.vercel.app/login (kirish ma'lumoti jamoadan so'raladi) |
-
-**Shaxsiy chatda:** botni oching (`/start`) → ovozli xabar yuboring (masalan, xizmat yig'ilishi haqida 20–30 soniya) →
-natija kartasida **📑 Hujjat tayyorlash** → hujjat turini tanlang → DOCX yoki PDF yuklab oling.
-Ajratilgan topshiriqlar `/tasks` ro'yxatiga tushadi.
-
-**Guruhda (bo'lim chati):** botni guruhga qo'shing → ovozli xabarga **javob (reply)** qilib, buyruqlar menyusidan
-`/bayonnoma` ni tanlang → guruhga qisqa mazmun va topshiriqlar chiqadi, hujjat so'ragan xodimga shaxsiy chatda keladi.
+| Sayt va shaxsiy kabinet (uz/ru/en) | https://sadoo-jxu.vercel.app · kirish Telegram orqali, parolsiz |
+| Boshqaruv paneli | https://sadoo-jxu.vercel.app/login · kirish ma’lumoti jamoadan so‘raladi |
 
 ---
+
+## Mundarija
+
+1. [Bir daqiqada sinab ko‘ring](#bir-daqiqada-sinab-koring)
+2. [Qanday ishlaydi](#qanday-ishlaydi)
+3. [Imkoniyatlar](#imkoniyatlar)
+4. [Repo tuzilmasi](#repo-tuzilmasi)
+5. [Arxitektura](#arxitektura)
+6. [Axborot xavfsizligi](#axborot-xavfsizligi)
+7. [Lokal ishga tushirish](#lokal-ishga-tushirish)
+8. [Testlar va sifat](#testlar-va-sifat)
+9. [Deploy](#deploy)
+10. [Jamoa](#jamoa--bitrix)
+
+---
+
+## Bir daqiqada sinab ko‘ring
+
+**Shaxsiy chatda**
+1. [@sadoouzBot](https://t.me/sadoouzBot) ni oching va `/start` yuboring.
+2. 20–30 soniyalik ovozli xabar yuboring, masalan xizmat yig‘ilishi haqida.
+3. Natija kartasida **📑 Hujjat tayyorlash** ni bosing, hujjat turini tanlang va DOCX yoki PDF ni yuklab oling.
+4. Ajratilgan topshiriqlar `/tasks` ro‘yxatiga tushadi.
+
+**Guruhda (bo‘lim chati)**
+1. Botni guruhga qo‘shing.
+2. Ovozli xabarga **javob (reply)** qilib `/bayonnoma` yuboring.
+3. Guruhga qisqa mazmun va topshiriqlar chiqadi; hujjatni so‘ragan xodim uni shaxsiy chatda oladi.
+
+**Saytda**
+1. https://sadoo-jxu.vercel.app/kirish da **Telegram orqali kirish** ni bosing.
+2. Botda chiqqan kod saytdagi bilan bir xil ekanini tekshirib, **Tasdiqlash** ni bosing.
+3. Kabinetda hujjatlarni yuklab oling va bajarilgan topshiriqlarni belgilang.
 
 ## Qanday ishlaydi
 
 ```
- ovoz / video / matn ──► matnga (o'zbek, rus, ingliz) ──► AI tahlil ──► rasmiy hujjat loyihasi ──► topshiriqlar nazorati
-                                                         qisqa mazmun   5 shablon, DOCX / PDF      muddat eslatmasi
+ ovoz / video / rasm / PDF / matn
+        │
+        ▼
+ nutq → matn (o‘zbek, rus, ingliz)  ──►  AI tahlil  ──►  rasmiy hujjat loyihasi  ──►  topshiriqlar nazorati
+                                         qisqa mazmun     5 shablon, DOCX / PDF        muddat eslatmasi
+                                         asosiy fikrlar                                rahbar paneli
 ```
 
-Material tanlangan hujjat turiga mos kelmasa, hujjat **yaratilmaydi** va limitdan hech narsa yechilmaydi —
-AI yo'q ma'lumotni o'ylab topmaydi.
+Material tanlangan hujjat turiga mos kelmasa, hujjat **yaratilmaydi** va limitdan hech narsa yechilmaydi.
+AI yo‘q ma’lumotni o‘ylab topmaydi.
 
 ## Imkoniyatlar
 
-**Bot — shaxsiy chat**
-- Ovozli xabar, audio, video (≤20 MB), rasm, PDF yoki matn qabul qiladi.
-- O'zbek / rus / ingliz nutqi → matn; o'zbekchaga tarjima; lotin ⇄ kirill.
-- **5 hujjat shabloni:** xizmat majlisi bayonnomasi (+ topshiriqlar jadvali), fuqaro murojaati kartochkasi (+ javob xati),
-  tushuntirish xati, kunlik xizmat hisoboti, firibgarlik tekshiruvi.
-- Topshiriqlar: `/tasks`, "Bajarildi" tugmasi, muddatdan 24 soat oldin eslatma (har 30 daqiqada tekshiriladi).
-- Material bo'yicha savol-javob, profil (lavozim, bo'linma → hujjatga yoziladi), 3 til (uz / en / ru), fikr yuborish.
+### Telegram bot: shaxsiy chat
+- Ovozli xabar, audio, video (≤20 MB, Telegram cheklovi), rasm, PDF yoki matn qabul qiladi.
+- O‘zbek, rus va ingliz nutqi → matn; o‘zbekchaga tarjima; lotin ⇄ kirill.
+- **5 hujjat shabloni:**
 
-**Bot — guruh rejimi**
-- Guruhda bot **faqat chaqirilganda** ishlaydi: oddiy yozishmalarni o'qimaydi, saqlamaydi va limitdan yechmaydi.
-- `/bayonnoma` (reply) — natija kartasi + avtomatik bayonnoma; `/hujjat` (reply) — hujjat turini tanlash.
-- Topshiriqlar guruh a'zolariga **@username yoki familiya** bo'yicha biriktiriladi; biriktirilmaganini a'zo
-  "🙋 o'zimga olaman" bilan oladi. Yopish huquqi: ijrochi, topshiriqni yaratgan xodim yoki guruh admini.
+  | Shablon | Nimadan | Natija |
+  |---|---|---|
+  | Xizmat majlisi bayonnomasi | yig‘ilish yozuvi | qarorlar, topshiriqlar jadvali, imzo qatorlari |
+  | Fuqaro murojaati kartochkasi | og‘zaki murojaat | toifa, shoshilinchlik, javob xati loyihasi |
+  | Tushuntirish xati | voqea haqida tushuntirish | rasmiy shakldagi xat |
+  | Kunlik xizmat hisoboti | kun davomidagi ishlar | qisqa hisobot |
+  | Firibgarlik tekshiruvi | gumonli xabar yoki suhbat | belgilar tahlili |
+
+- Topshiriqlar: `/tasks`, “Bajarildi” tugmasi, muddatdan 24 soat oldin eslatma (har 30 daqiqada tekshiriladi).
+- Material bo‘yicha savol-javob, profil (lavozim va bo‘linma hujjatga yoziladi), 3 til, fikr yuborish.
+
+### Telegram bot: guruh rejimi
+- Guruhda bot **faqat chaqirilganda** ishlaydi: oddiy yozishmalarni o‘qimaydi, saqlamaydi va limitdan yechmaydi.
+- `/bayonnoma` (reply): natija kartasi va avtomatik bayonnoma. `/hujjat` (reply): hujjat turini tanlash.
+- `/topshiriqlar`: guruhdagi ochiq topshiriqlar. Topshiriq a’zoga **@username yoki familiya** bo‘yicha biriktiriladi,
+  biriktirilmaganini a’zo “🙋 o‘zimga olaman” bilan oladi.
 - `/sozlamalar` (faqat guruh adminlari): til, fayllar qayerga borishi, botdan kim foydalanishi, eslatmalar.
 
-**Boshqaruv paneli**
-- Dashboard: hujjat turlari, murojaatlar toifasi va shoshilinchligi, topshiriqlar ijrosi.
-- Foydalanuvchilar va guruhlar: tarif biriktirish, qo'shimcha ruxsatlar, bloklash, o'chirish.
-- Topshiriqlar, tariflar (narx, limit, funksiyalar — kodsiz o'zgaradi), adminlar va rollar,
-  xabar tarqatish, tizim sozlamalari, faollik jurnali.
+### Veb-sayt va shaxsiy kabinet
+- Ochiq landing sahifa: o‘zbek, rus va ingliz tillarida, til tanlovi cookie’da saqlanadi.
+- **Parolsiz kirish:** sayt bir martalik kod va 4 xonali PIN beradi, xodim uni botda tasdiqlaydi.
+- Kabinet: hujjatlar arxivi (PDF/DOCX yuklab olish), topshiriqlar (belgilash va bekor qilish), tarif limitlari va
+  ogohlantirishlar. Kabinet foydalanuvchining botdagi tilida ochiladi.
 
-**Tariflar** (admin paneldan o'zgaradi): Sinov — bepul, 60 daq/oy, 10 hujjat · Xodim — 49 000 so'm/oy, 600 daq ·
-Bo'linma (20+ xodim) — 39 000 so'm/xodim/oy, 600 daq. Bepul tarif hujjatlarida yengil watermark bor.
+### Boshqaruv paneli
+- Dashboard: hujjat turlari, murojaatlar toifasi va shoshilinchligi, topshiriqlar ijrosi.
+- Foydalanuvchilar va guruhlar: tarif biriktirish, qo‘shimcha ruxsatlar, bloklash, o‘chirish.
+- Topshiriqlar, tariflar (narx, limit, funksiyalar kodsiz o‘zgaradi), adminlar va rollar, xabar tarqatish,
+  tizim sozlamalari, faollik jurnali.
+
+**Tariflar** (admin paneldan o‘zgaradi):
+
+| Tarif | Narx | Limit |
+|---|---|---|
+| Sinov | bepul | 60 daqiqa/oy, 10 hujjat; hujjatda yengil watermark |
+| Xodim | 49 000 so‘m/oy | 600 daqiqa/oy |
+| Bo‘linma (20+ xodim) | 39 000 so‘m/xodim/oy | 600 daqiqa/oy |
+
+## Repo tuzilmasi
+
+```
+sadoo-jxu/
+├── backend/                  API + Telegram bot (NestJS, bitta jarayon)
+│   ├── src/
+│   │   ├── bot/              Telegraf: shaxsiy chat va guruh rejimi, uz/en/ru matnlari (i18n.ts)
+│   │   ├── groups/           guruhlar, a’zolar, guruh sozlamalari
+│   │   ├── lessons/          fayl qabul → limit → saqlash → AI tahlil (asinxron)
+│   │   ├── ai/               Gemini: transkripsiya va tahlil; hujjat shablonlari (prompt + zod sxema)
+│   │   ├── exports/          DOCX (docx) va PDF (jsPDF + Noto Serif) renderer
+│   │   ├── tasks/            topshiriqlar
+│   │   ├── plans/            tariflar, limitlar, funksiya ruxsatlari
+│   │   ├── auth/             admin login, JWT cookie, saytga bot orqali kirish (web-login)
+│   │   ├── web/              shaxsiy kabinet API (/api/web/*)
+│   │   ├── admin/            boshqaruv API: RBAC, xabar tarqatish, jurnal
+│   │   ├── storage/          fayllarni saqlash (lokal yoki ImageKit)
+│   │   ├── realtime/         WebSocket (Socket.IO) hodisalari
+│   │   ├── referrals/        taklif bonuslari
+│   │   ├── common/           umumiy katalog (ruxsatlar, hujjat turlari), parol xeshlash, guard’lar
+│   │   └── __tests__/        unit testlar (Jest)
+│   ├── prisma/               schema.prisma, migratsiyalar, seed (boshlang‘ich tariflar va super admin)
+│   ├── assets/               PDF shriftlari (OFL), logo, watermark
+│   └── render.yaml           Render deploy sozlamasi
+├── admin/                    veb-platforma (Next.js): sayt, shaxsiy kabinet va boshqaruv paneli
+│   └── src/
+│       ├── app/(site)/       ochiq sayt: landing (/), kirish (/kirish), kabinet (/app/*)
+│       ├── app/dashboard/    boshqaruv paneli (/dashboard/*)
+│       ├── app/login/        admin kirishi (/login)
+│       ├── components/       panel UI; components/site/ — sayt va kabinet komponentlari
+│       └── lib/              API klientlar, sayt tarjimalari (site-i18n.ts), formatlash
+├── .github/workflows/ci.yml  har push va PR’da backend typecheck va testlar, veb typecheck
+├── .editorconfig, .prettierrc  kod uslubi
+└── LICENSE
+```
+
+Har bir qism bo‘yicha batafsil: [backend/README.md](backend/README.md) · [admin/README.md](admin/README.md).
 
 ## Arxitektura
 
 ```
-Telegram ──webhook──► backend (NestJS 11, bitta jarayon) ──► PostgreSQL (Prisma 6)
-                        ├─ bot/       Telegraf: shaxsiy chat va guruh rejimi, uz/en/ru
-                        ├─ groups/    guruhlar, a'zolar, guruh sozlamalari
-                        ├─ lessons/   fayl qabul → limit → saqlash → AI tahlil (asinxron)
-                        ├─ ai/        Gemini: transkripsiya + tahlil; hujjat shablonlari (prompt + zod sxema)
-                        ├─ exports/   DOCX (docx) va PDF (jsPDF + Noto Serif) renderer
-                        ├─ tasks/     topshiriqlar va muddat eslatmasi (cron)
-                        ├─ plans/     tariflar, limitlar, funksiya ruxsatlari
-                        ├─ admin/     RBAC, boshqaruv API, xabar tarqatish, jurnal
-                        └─ auth/      admin login (scrypt), JWT cookie, bloklash
+Telegram ──webhook──► backend (NestJS 11)  ──►  PostgreSQL (Prisma 6, 14 jadval)
+                          │
+                          ├──► Google Gemini API (nutq → matn, tahlil, hujjat ma’lumotlari)
+                          └──► cron: har 30 daqiqada topshiriq muddatlarini tekshirish
 
-Brauzer ──► admin (Next.js 15) ── /api/* proxy ──► backend   (sessiya cookie'si o'z domenida qoladi)
+Brauzer ──► veb-platforma (Next.js 15, Vercel) ── /api/* proxy ──► backend
+            sayt · kabinet · boshqaruv paneli        (sessiya cookie’si o‘z domenida qoladi)
 ```
 
 **Texnologiyalar:** TypeScript · NestJS 11 · Prisma 6 · PostgreSQL · Telegraf · Google Gemini · docx · jsPDF ·
-Next.js 15 / React 19 · Jest · GitHub Actions · Render (API + DB) · Vercel (admin).
-
-## Loyiha tuzilmasi
-
-```
-backend/
-  src/            NestJS modullari (yuqoridagi sxema)
-  src/__tests__/  unit testlar
-  prisma/         schema.prisma, migratsiyalar, seed (boshlang'ich tariflar va super admin)
-  assets/         PDF shriftlari, logo, watermark
-  render.yaml     Render deploy sozlamasi
-admin/
-  src/app/        Next.js sahifalari (dashboard/*, login)
-  src/components/ umumiy UI: shell, sidebar, jadval, modal, select
-  src/lib/        API klient, formatlash, ruxsatlar (use-me)
-```
+Next.js 15 / React 19 · Jest · GitHub Actions · Render (API va baza) · Vercel (veb).
 
 ## Axborot xavfsizligi
 
-- **Kirish:** admin parollari scrypt bilan xeshlanadi; IP bo'yicha 5 urinish/daqiqa va akkaunt bo'yicha bloklash
-  (15 daqiqada 5 xato → 15 daqiqa). Noma'lum email ham bir xil javob oladi — email mavjudligini aniqlab bo'lmaydi.
-- **Sessiya:** `httpOnly` cookie; admin paneli API'ga o'z domeni orqali murojaat qiladi. Admin va foydalanuvchi
-  tokenlari bir-birining o'rnida ishlamaydi.
-- **RBAC:** Super admin / Admin + 11 ta aniq ruxsat; har bir o'zgarish `ActivityLog`ga (IP bilan) yoziladi.
+- **Admin kirishi:** parollar scrypt bilan xeshlanadi; IP bo‘yicha daqiqasiga 5 urinish va akkaunt bo‘yicha bloklash
+  (15 daqiqada 5 xato). Noma’lum email ham bir xil javob oladi, ya’ni email mavjudligini aniqlab bo‘lmaydi.
+- **Saytga kirish:** parol yo‘q. Bir martalik kod 5 daqiqa amal qiladi, bir marta ishlaydi; botdagi PIN saytdagi
+  bilan solishtiriladi (begona havola orqali tasdiqlashdan himoya).
+- **Sessiyalar:** `httpOnly` cookie. Admin (`access_token`) va foydalanuvchi (`user_token`) sessiyalari alohida,
+  foydalanuvchi API’si faqat foydalanuvchi tokenini qabul qiladi.
+- **RBAC:** Super admin / Admin va 11 ta aniq ruxsat; har bir o‘zgarish `ActivityLog`ga (IP bilan) yoziladi.
 - **Telegram:** webhook maxfiy header bilan tekshiriladi; guruhda har bir tugma kim bosishi mumkinligini tekshiradi.
-- **AI:** foydalanuvchi matni alohida blokda beriladi (prompt-injection himoyasi), javob zod sxema bilan tekshiriladi.
-- **Infra:** global rate-limit, `helmet`, admin xavfsizlik headerlari; maxfiy kalitlar faqat muhit o'zgaruvchilarida.
-- Foydalanuvchini barcha ma'lumotlari va fayllari bilan to'liq o'chirish mumkin.
+- **AI:** foydalanuvchi matni alohida “ishonchsiz” blokda beriladi (prompt-injection himoyasi), javob zod sxema bilan tekshiriladi.
+- **Infra:** global rate-limit, `helmet`, CORS faqat ruxsat etilgan domenlarga; maxfiy kalitlar faqat muhit
+  o‘zgaruvchilarida, `.env` fayllar Vercel’ga yuklanmaydi (`admin/.vercelignore`).
+- Foydalanuvchini barcha ma’lumotlari va fayllari bilan to‘liq o‘chirish mumkin.
 
 ## Lokal ishga tushirish
 
-Talab: Node.js 22+, PostgreSQL 15+.
+Talab: **Node.js 22+**, **PostgreSQL 15+**.
 
-> ⚠️ Lokal uchun BotFather'da **alohida test bot** yarating. Prod bot tokeni bilan lokal backendni polling rejimida
-> ishga tushirsangiz, prod webhook o'chadi va jonli bot to'xtaydi.
+> ⚠️ Lokal uchun BotFather’da **alohida test bot** yarating. Prod bot tokeni bilan lokal backendni polling rejimida
+> ishga tushirsangiz, prod webhook o‘chadi va jonli bot to‘xtaydi.
 
 ```bash
-# 1) Backend
+# 1) Backend: http://localhost:7070/api
 cd backend
-cp .env.example .env          # qiymatlarni to'ldiring (pastdagi jadval)
+cp .env.example .env          # qiymatlarni to‘ldiring (jadval pastda)
 npm install
 npx prisma migrate deploy
-npm run seed                  # boshlang'ich tariflar + .env dagi super admin
-npm run start:dev             # build + ishga tushirish: http://localhost:7070/api, bot polling rejimida
+npm run seed                  # boshlang‘ich tariflar + .env dagi super admin
+npm run start:dev             # build + ishga tushirish, bot polling rejimida
 
-# 2) Admin panel
+# 2) Veb-platforma: http://localhost:3001
 cd ../admin
 cp .env.example .env          # BACKEND_URL=http://localhost:7070
 npm install
-npm run dev                   # http://localhost:3001
+npm run dev
 ```
 
-| O'zgaruvchi (backend) | Nima uchun |
+**Backend muhit o‘zgaruvchilari** (to‘liq ro‘yxat izohlari bilan: `backend/.env.example`)
+
+| O‘zgaruvchi | Nima uchun |
 |---|---|
 | `DATABASE_URL` | PostgreSQL ulanishi |
 | `JWT_SECRET` | sessiya tokenlari (kamida 32 belgi, aks holda server ishga tushmaydi) |
-| `TELEGRAM_BOT_TOKEN`, `BOT_MODE` | bot tokeni; lokal `polling`, prod `webhook` |
+| `TELEGRAM_BOT_TOKEN`, `BOT_USERNAME`, `BOT_MODE` | bot tokeni va nomi; lokal `polling`, prod `webhook` |
 | `BOT_WEBHOOK_URL`, `BOT_WEBHOOK_SECRET` | faqat prod: webhook manzili va maxfiy kaliti |
+| `BOT_API_SECRET` | ishonchli tashqi klientlar uchun `/api/auth/telegram` kaliti |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | AI (transkripsiya va tahlil) |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | seed yaratadigan birinchi super admin |
-| `ADMIN_PANEL_URL` | CORS uchun admin panel manzili |
-| `ADMIN_TELEGRAM_USERNAME`, `FEEDBACK_TELEGRAM_USERNAME` | "administrator bilan bog'lanish" tugmasi va fikrlar qabul qiluvchisi |
+| `ADMIN_PANEL_URL` | CORS uchun veb-platforma manzili |
+| `ADMIN_TELEGRAM_USERNAME`, `FEEDBACK_TELEGRAM_USERNAME` | “administrator bilan bog‘lanish” tugmasi va fikrlar qabul qiluvchisi |
+| `STORAGE_TYPE`, `MAX_FILE_SIZE_MB`, `TRUST_PROXY` | fayl saqlash, yuklash cheklovi, proksi qatlamlari soni |
 
-Qolganlari (`STORAGE_TYPE`, `MAX_FILE_SIZE_MB`, `TRUST_PROXY` …) `backend/.env.example` da izohlari bilan.
+**Veb-platforma muhit o‘zgaruvchilari**
+
+| O‘zgaruvchi | Nima uchun |
+|---|---|
+| `BACKEND_URL` | backend manzili (`/api`siz); brauzer so‘rovlari shu yerga proksi qilinadi |
+| `NEXT_PUBLIC_BOT_USERNAME` | ixtiyoriy, standart `sadoouzBot`; saytdagi bot havolalari uchun |
 
 ## Testlar va sifat
 
 ```bash
-cd backend && npm test          # 23 ta unit test
+cd backend && npm test            # 28 ta unit test
 cd backend && npm run typecheck
-cd admin && npx tsc --noEmit
+cd admin && npx tsc --noEmit && npm run build
 ```
 
-Testlar: i18n to'liqligi (3 tilda bir xil kalitlar), parol xeshlash, admin login va bloklash, hujjat renderi va
-watermark, guruh rejimi qoidalari (buyruqlarni ajratish, topshiriqni biriktirish, ruxsatlar).
-Har bir push va pull request'da GitHub Actions shularni avtomatik ishga tushiradi. Kod uslubi: `.prettierrc`.
+Testlar qamrovi: bot tarjimalarining to‘liqligi (3 tilda bir xil kalitlar), parol xeshlash, admin login va bloklash,
+hujjat renderi va watermark, guruh rejimi qoidalari, saytga bot orqali kirish kodlari (muddat, bir martalik, PIN).
+Har bir push va pull request’da GitHub Actions shularni avtomatik ishga tushiradi. Kod uslubi: `.prettierrc`.
 
 ## Deploy
 
-- **Backend + PostgreSQL → Render** (`backend/render.yaml`, Frankfurt). `main`ga push → avtomatik deploy;
-  ishga tushishda `prisma migrate deploy` va seed bajariladi.
-- **Admin → Vercel** (`admin/`, `BACKEND_URL` = Render manzili): `cd admin && vercel --prod`.
+| Qism | Qayerda | Qanday |
+|---|---|---|
+| Backend + PostgreSQL | Render (Frankfurt), `backend/render.yaml` | `main`ga push → avtomatik deploy; ishga tushishda `prisma migrate deploy` va seed |
+| Veb-platforma | Vercel, loyiha `sadoo-jxu` | Git’dan avtomatik emas: `cd admin && vercel --prod` |
 
-## Jamoa — "Bitrix"
+## Jamoa — “Bitrix”
 
-| A'zo | Rol |
+| A’zo | Rol |
 |---|---|
 | Otabek Abduvaliyev | Jamoa sardori, mahsulot va taqdimot |
 | Doniyor Musayev | Backend, AI integratsiya, bot |
@@ -176,4 +252,4 @@ Har bir push va pull request'da GitHub Actions shularni avtomatik ishga tushirad
 
 ## Litsenziya
 
-© 2026 "Bitrix" jamoasi. Barcha huquqlar himoyalangan — qarang: [LICENSE](LICENSE).
+© 2026 “Bitrix” jamoasi. Barcha huquqlar himoyalangan, qarang: [LICENSE](LICENSE).
